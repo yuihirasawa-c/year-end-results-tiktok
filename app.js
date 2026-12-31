@@ -461,7 +461,7 @@
       var top = wordStats.top || [];
       var maxWord = top.length ? Math.max(top[0].count, 1) : 1;
       var wordRows = top.map(function (item, index) {
-        return mRow({
+        var row = mRow({
           rank: index + 1,
           name: item.word,
           group: false,
@@ -471,12 +471,33 @@
           max: maxWord,
           sub: wordStats.total ? fmtPct(item.count / wordStats.total * 100) + (isComments ? ' от всех слов в комментариях' : ' от всех слов') : ''
         });
+        if (!isComments) return row;
+
+        var comments = item.comments || [];
+        if (!comments.length) return row;
+
+        var listId = 'word-comments-' + index;
+        var commentsHtml = comments.map(function (comment) {
+          return '<div class="m-comment">' +
+            '<div class="m-comment-date">' + esc(fmtDate(comment.date, 'long')) + '</div>' +
+            '<div class="m-comment-text">' + esc(comment.text) + '</div>' +
+          '</div>';
+        }).join('');
+
+        return '<div class="m-word-block">' +
+          row +
+          '<button class="m-word-toggle" type="button" data-word="' + esc(item.word) + '" aria-expanded="false" aria-controls="' + listId + '">' +
+            '<span class="m-word-toggle-label">Показать комментарии: «' + esc(item.word) + '»</span>' +
+            '<span class="m-word-toggle-count">' + fmt(comments.length) + ' ' + plural(comments.length, 'комментарий', 'комментария', 'комментариев') + '</span>' +
+          '</button>' +
+          '<div class="m-comment-list" id="' + listId + '" hidden>' + commentsHtml + '</div>' +
+        '</div>';
       }).join('');
       return {
         kicker: isComments ? 'Глава 2 · Комментарии' : 'Глава 1 · Слова',
         title: isComments ? 'Топ-10 слов в комментариях' : 'Топ-10 твоих слов',
         subtitle: wordStats.total
-          ? 'Служебные слова, ссылки и подписи к медиа не считаем · ' + fmt(wordStats.total) + ' слов в анализе · 2026 год'
+          ? (isComments ? 'Нажми на слово, чтобы открыть все комментарии с ним · ' : '') + 'Служебные слова, ссылки и подписи к медиа не считаем · ' + fmt(wordStats.total) + ' слов в анализе · 2026 год'
           : 'Слов для анализа пока нет',
         html: top.length ? wordRows : emptyModal()
       };
@@ -806,6 +827,22 @@
       var detailBtn = event.target.closest('[data-detail]');
       if (detailBtn) {
         openModal(detailBtn.getAttribute('data-detail'));
+        return;
+      }
+      var wordToggle = event.target.closest('.m-word-toggle');
+      if (wordToggle) {
+        var block = wordToggle.closest('.m-word-block');
+        var list = block ? block.querySelector('.m-comment-list') : null;
+        if (list) {
+          var expanded = wordToggle.getAttribute('aria-expanded') === 'true';
+          wordToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+          list.hidden = expanded;
+          var label = wordToggle.querySelector('.m-word-toggle-label');
+          if (label) {
+            var word = wordToggle.getAttribute('data-word') || '';
+            label.textContent = (expanded ? 'Показать комментарии' : 'Скрыть комментарии') + (word ? ': «' + word + '»' : '');
+          }
+        }
         return;
       }
       var closeBtn = event.target.closest('[data-close]');

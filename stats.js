@@ -53,18 +53,25 @@
     return cleanText(text).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
   }
 
-  function countWords(text, target) {
+  function extractWords(text) {
     var normalized = normalizeWordText(text);
     var tokens = normalized.match(/\p{L}+/gu);
-    if (!tokens) return 0;
-    var counted = 0;
+    if (!tokens) return [];
+    var words = [];
     for (var i = 0; i < tokens.length; i++) {
       var word = tokens[i];
       if (word.length < 3 || STOP_WORDS.has(word)) continue;
-      target.set(word, (target.get(word) || 0) + 1);
-      counted++;
+      words.push(word);
     }
-    return counted;
+    return words;
+  }
+
+  function countWords(text, target) {
+    var words = extractWords(text);
+    for (var i = 0; i < words.length; i++) {
+      target.set(words[i], (target.get(words[i]) || 0) + 1);
+    }
+    return words.length;
   }
 
   function topWords(map, limit) {
@@ -256,6 +263,7 @@
 
     var commentDays = new Map();
     var commentWords = new Map();
+    var commentRecords = [];
     var commentWordTotal = 0;
     var commentsCount = 0;
     var photoCount = 0;
@@ -273,7 +281,17 @@
 
       var text = c.comment !== undefined ? c.comment : c.Comment;
       if (typeof text === 'string' && text.trim()) {
-        commentWordTotal += countWords(text, commentWords);
+        var words = extractWords(text);
+        commentWordTotal += words.length;
+        if (words.length) {
+          var seenWords = new Set();
+          for (var j = 0; j < words.length; j++) {
+            var word = words[j];
+            commentWords.set(word, (commentWords.get(word) || 0) + 1);
+            seenWords.add(word);
+          }
+          commentRecords.push({ date: day, text: text, words: seenWords });
+        }
       }
     }
 
@@ -284,7 +302,16 @@
       .filter(function (pair) { return pair[1] === topCommentCount; })
       .map(function (pair) { return pair[0]; });
 
-    var commentWordTopList = topWords(commentWords, 10);
+    var commentWordTopList = topWords(commentWords, 10).map(function (item) {
+      var matching = [];
+      for (var k = 0; k < commentRecords.length; k++) {
+        if (commentRecords[k].words.has(item.word)) {
+          matching.push({ date: commentRecords[k].date, text: commentRecords[k].text });
+        }
+      }
+      matching.sort(function (a, b) { return b.date.localeCompare(a.date); });
+      return { word: item.word, count: item.count, comments: matching };
+    });
     var commentWordTop = commentWordTopList[0] || { word: '—', count: 0 };
     var favCommentWord = {
       word: commentWordTop.word,
