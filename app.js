@@ -18,7 +18,8 @@
     stats: null,
     loadToken: 0,
     lastFocus: null,
-    observer: null
+    observer: null,
+    modalKind: null
   };
 
   function $(selector, root) {
@@ -185,7 +186,11 @@
   function rankRow(opts) {
     var pct = opts.value > 0 && opts.max > 0 ? Math.max(2, clampPct(opts.value / opts.max * 100)) : 0;
     var first = opts.rank === 1;
-    return '<li class="rank-item' + (first ? ' is-first' : '') + '">' +
+    var clickable = !!opts.chatId;
+    var attrs = clickable
+      ? ' role="button" tabindex="0" data-chat-id="' + esc(opts.chatId) + '" aria-label="Открыть статистику: ' + esc(opts.name) + '"'
+      : '';
+    return '<li class="rank-item' + (first ? ' is-first' : '') + (clickable ? ' is-clickable' : '') + '"' + attrs + '>' +
       '<span class="rank-num">' + String(opts.rank).padStart(2, '0') + '</span>' +
       avatarHTML(opts.name, opts.group, '', opts.account) +
       '<div class="rank-main">' +
@@ -211,6 +216,7 @@
     $('#list-my').innerHTML = topMy.length ? topMy.map(function (chat, index) {
       return rankRow({
         rank: index + 1,
+        chatId: chat.id,
         name: chat.name,
         group: chat.group,
         account: isAccountName(chat.name, chat.group),
@@ -226,6 +232,7 @@
     $('#list-total').innerHTML = topTotal.length ? topTotal.map(function (chat, index) {
       return rankRow({
         rank: index + 1,
+        chatId: chat.id,
         name: chat.name,
         group: chat.group,
         account: isAccountName(chat.name, chat.group),
@@ -241,6 +248,7 @@
     $('#list-other').innerHTML = topOther.length ? topOther.map(function (chat, index) {
       return rankRow({
         rank: index + 1,
+        chatId: chat.id,
         name: chat.name,
         group: chat.group,
         account: isAccountName(chat.name, chat.group),
@@ -256,6 +264,7 @@
     $('#list-streak').innerHTML = topStreak.length ? topStreak.map(function (streak, index) {
       return rankRow({
         rank: index + 1,
+        chatId: streak.id,
         name: streak.name,
         group: false,
         account: isAccountName(streak.name, false),
@@ -348,7 +357,11 @@
 
   function mRow(opts) {
     var pct = opts.value > 0 && opts.max > 0 ? Math.max(2, clampPct(opts.value / opts.max * 100)) : 0;
-    return '<div class="m-row">' +
+    var clickable = !!opts.chatId;
+    var attrs = clickable
+      ? ' role="button" tabindex="0" data-chat-id="' + esc(opts.chatId) + '" aria-label="Открыть статистику: ' + esc(opts.name) + '"'
+      : '';
+    return '<div class="m-row' + (clickable ? ' is-clickable' : '') + '"' + attrs + '>' +
       '<span class="m-rank">' + opts.rank + '</span>' +
       avatarHTML(opts.name, opts.group, 'avatar-sm', opts.account) +
       '<div class="m-main">' +
@@ -364,8 +377,91 @@
     return '<div class="m-empty">' + esc(NO_DATA_TEXT) + '</div>';
   }
 
-  function buildModal(kind) {
+  function buildPersonModal(chatId, previousKind) {
     var stats = state.stats;
+    var chat = stats.chatDetails ? stats.chatDetails[chatId] : null;
+    if (!chat) return null;
+
+    var backHtml = '';
+    if (previousKind && previousKind.indexOf('person:') !== 0) {
+      backHtml = '<button class="m-back" type="button" data-detail="' + esc(previousKind) + '">← Назад к списку</button>';
+    }
+
+    var account = isAccountName(chat.name, chat.group);
+    var otherLabel = chat.group ? 'другие' : 'собеседник';
+    var myPct = chat.total ? chat.my / chat.total * 100 : 0;
+    var otherPct = chat.total ? chat.other / chat.total * 100 : 0;
+
+    var ranks = [];
+    if (chat.ranks.my) ranks.push('#' + chat.ranks.my + ' по твоим сообщениям');
+    if (chat.ranks.total) ranks.push('#' + chat.ranks.total + ' по общему объёму');
+    if (chat.ranks.other) ranks.push('#' + chat.ranks.other + (chat.group ? ' по сообщениям других' : ' по сообщениям собеседника'));
+    if (chat.ranks.streak) ranks.push('#' + chat.ranks.streak + ' по длине серии');
+
+    var ranksHtml = ranks.length
+      ? '<div class="p-ranks">' + ranks.map(function (text) {
+          return '<span class="p-rank">' + esc(text) + '</span>';
+        }).join('') + '</div>'
+      : '';
+
+    var headHtml = '<div class="p-head">' +
+      avatarHTML(chat.name, chat.group, 'avatar-lg', account) +
+      ranksHtml +
+    '</div>';
+
+    var statsHtml = '<div class="p-stats">' +
+      '<div class="p-stat"><div class="p-stat-val">' + fmt(chat.total) + '</div><div class="p-stat-label">сообщений всего</div></div>' +
+      '<div class="p-stat"><div class="p-stat-val p-stat-pink">' + fmt(chat.my) + '</div><div class="p-stat-label">твоих</div></div>' +
+      '<div class="p-stat"><div class="p-stat-val p-stat-cyan">' + fmt(chat.other) + '</div><div class="p-stat-label">' + (chat.group ? 'других участников' : 'собеседника') + '</div></div>' +
+      '<div class="p-stat"><div class="p-stat-val">' + fmt(chat.activeDays) + '</div><div class="p-stat-label">' + plural(chat.activeDays, 'день', 'дня', 'дней') + ' с перепиской</div></div>' +
+    '</div>';
+
+    var splitHtml = '<div class="p-split">' +
+      '<div class="p-split-head"><span>Ты — ' + esc(fmtPct(myPct)) + '</span><span>' + (chat.group ? 'Другие' : 'Собеседник') + ' — ' + esc(fmtPct(otherPct)) + '</span></div>' +
+      '<div class="p-split-bar">' +
+        '<i class="p-split-my" style="width:' + myPct.toFixed(1) + '%"></i>' +
+        '<i class="p-split-other" style="width:' + otherPct.toFixed(1) + '%"></i>' +
+      '</div>' +
+    '</div>';
+
+    var factRows = [];
+    if (chat.firstDay && chat.lastDay) {
+      factRows.push('<li><span>Период в 2026 году</span><b>' + esc(fmtDate(chat.firstDay, 'long')) + ' — ' + esc(fmtDate(chat.lastDay, 'long')) + '</b></li>');
+    }
+    if (chat.activeDays) {
+      var avg = chat.total / chat.activeDays;
+      factRows.push('<li><span>В среднем за активный день</span><b>' + fmt(avg) + ' ' + plural(Math.round(avg), 'сообщение', 'сообщения', 'сообщений') + '</b></li>');
+    }
+    if (chat.streak) {
+      var streakEnd = chat.streak.ongoing ? 'н.д.' : fmtDate(chat.streak.end, 'long');
+      factRows.push('<li><span>Самая длинная серия</span><b>' + fmt(chat.streak.len) + ' ' + plural(chat.streak.len, 'день', 'дня', 'дней') + ' подряд · ' + esc(fmtDate(chat.streak.start, 'long')) + ' → ' + esc(streakEnd) + '</b></li>');
+    }
+    if (chat.topDay) {
+      factRows.push('<li><span>Пик переписки</span><b>' + esc(fmtDate(chat.topDay.date, 'long')) + ' · ' + fmt(chat.topDay.total) + ' ' + messageUnit(chat.topDay.total) + ' <small>(ты — ' + fmt(chat.topDay.my) + ', ' + esc(otherLabel) + ' — ' + fmt(chat.topDay.other) + ')</small></b></li>');
+    }
+    var factsHtml = factRows.length ? '<ul class="p-facts">' + factRows.join('') + '</ul>' : '';
+
+    var words = chat.topWords || [];
+    var wordsHtml = words.length
+      ? '<div class="p-section-title">Твои частые слова в этом чате</div><div class="p-words">' + words.map(function (item) {
+          return '<span class="p-word">' + esc(item.word) + ' <b>' + fmt(item.count) + '</b></span>';
+        }).join('') + '</div>'
+      : '';
+
+    return {
+      kicker: chat.group ? 'Групповой чат' : 'Статистика с собеседником',
+      title: chat.name,
+      subtitle: chat.group ? 'Групповой чат · 2026 год' : 'Личный чат · 2026 год',
+      html: backHtml + headHtml + statsHtml + splitHtml + factsHtml + wordsHtml
+    };
+  }
+
+  function buildModal(kind, previousKind) {
+    var stats = state.stats;
+
+    if (kind.indexOf('person:') === 0) {
+      return buildPersonModal(kind.slice(7), previousKind);
+    }
 
     if (kind === 'my') {
       var myRows = stats.myRanking;
@@ -377,6 +473,7 @@
         html: myRows.length ? myRows.map(function (chat, index) {
           return mRow({
             rank: index + 1,
+            chatId: chat.id,
             name: chat.name,
             group: chat.group,
             account: isAccountName(chat.name, chat.group),
@@ -399,6 +496,7 @@
         html: totalRows.length ? totalRows.map(function (chat, index) {
           return mRow({
             rank: index + 1,
+            chatId: chat.id,
             name: chat.name,
             group: chat.group,
             account: isAccountName(chat.name, chat.group),
@@ -421,6 +519,7 @@
         html: otherRows.length ? otherRows.map(function (chat, index) {
           return mRow({
             rank: index + 1,
+            chatId: chat.id,
             name: chat.name,
             group: chat.group,
             account: isAccountName(chat.name, chat.group),
@@ -443,6 +542,7 @@
         html: streakRows.length ? streakRows.map(function (streak, index) {
           return mRow({
             rank: index + 1,
+            chatId: streak.id,
             name: streak.name,
             group: false,
             account: isAccountName(streak.name, false),
@@ -510,6 +610,7 @@
         var breakdownHtml = day.breakdown.length ? day.breakdown.map(function (part, partIndex) {
           return mRow({
             rank: partIndex + 1,
+            chatId: part.id,
             name: part.name,
             group: part.group,
             account: isAccountName(part.name, part.group),
@@ -545,16 +646,19 @@
 
   function openModal(kind) {
     if (!state.stats) return;
-    var content = buildModal(kind);
+    var previousKind = state.modalKind;
+    var content = buildModal(kind, previousKind);
     if (!content) return;
 
-    state.lastFocus = document.activeElement;
+    var modal = $('#modal');
+    if (modal.hidden) state.lastFocus = document.activeElement;
+    state.modalKind = kind;
     $('#modal-kicker').textContent = content.kicker;
     $('#modal-title').textContent = content.title;
     $('#modal-subtitle').textContent = content.subtitle;
     $('#modal-body').innerHTML = content.html;
     $('#modal-body').scrollTop = 0;
-    $('#modal').hidden = false;
+    modal.hidden = false;
     document.body.classList.add('modal-open');
     $('#modal-close').focus();
   }
@@ -564,6 +668,7 @@
     if (!modal || modal.hidden) return;
     modal.hidden = true;
     document.body.classList.remove('modal-open');
+    state.modalKind = null;
     if (state.lastFocus && typeof state.lastFocus.focus === 'function') {
       state.lastFocus.focus();
     }
@@ -829,6 +934,11 @@
         openModal(detailBtn.getAttribute('data-detail'));
         return;
       }
+      var chatHit = event.target.closest('[data-chat-id]');
+      if (chatHit) {
+        openModal('person:' + chatHit.getAttribute('data-chat-id'));
+        return;
+      }
       var wordToggle = event.target.closest('.m-word-toggle');
       if (wordToggle) {
         var block = wordToggle.closest('.m-word-block');
@@ -857,6 +967,14 @@
     });
 
     document.addEventListener('keydown', function (event) {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element) {
+        var chatHit = event.target.closest('[data-chat-id]');
+        if (chatHit) {
+          event.preventDefault();
+          openModal('person:' + chatHit.getAttribute('data-chat-id'));
+          return;
+        }
+      }
       var modal = $('#modal');
       if (modal.hidden) return;
       if (event.key === 'Escape') {

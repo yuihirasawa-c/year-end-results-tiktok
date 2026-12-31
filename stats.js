@@ -66,11 +66,15 @@
     return words;
   }
 
-  function countWords(text, target) {
-    var words = extractWords(text);
+  function addWords(words, target) {
     for (var i = 0; i < words.length; i++) {
       target.set(words[i], (target.get(words[i]) || 0) + 1);
     }
+  }
+
+  function countWords(text, target) {
+    var words = extractWords(text);
+    addWords(words, target);
     return words.length;
   }
 
@@ -104,6 +108,7 @@
 
   function plainChat(chat) {
     return {
+      id: chat.id,
       name: chat.name,
       group: chat.group,
       my: chat.my,
@@ -165,7 +170,21 @@
           .trim() || 'Без имени';
       }
       var id = (group ? 'g:' : 'd:') + key;
-      var chat = { id: id, name: name, group: group, my: 0, other: 0, total: 0, days: new Set() };
+      var chat = {
+        id: id,
+        name: name,
+        group: group,
+        my: 0,
+        other: 0,
+        total: 0,
+        days: new Set(),
+        dayTotal: new Map(),
+        ownDay: new Map(),
+        otherDay: new Map(),
+        ownWords: new Map(),
+        firstDay: '',
+        lastDay: ''
+      };
       chats.push(chat);
       chatById.set(id, chat);
 
@@ -175,11 +194,15 @@
         var day = dateOnly(m.Date);
         if (!day) continue;
         if (day > maxDay) maxDay = day;
+        if (!chat.firstDay || day < chat.firstDay) chat.firstDay = day;
+        if (!chat.lastDay || day > chat.lastDay) chat.lastDay = day;
         var own = String(m.From === null || m.From === undefined ? '' : m.From) === owner;
         chat.total++;
         chat.days.add(day);
+        chat.dayTotal.set(day, (chat.dayTotal.get(day) || 0) + 1);
         if (own) {
           chat.my++;
+          chat.ownDay.set(day, (chat.ownDay.get(day) || 0) + 1);
           ownDayTotal.set(day, (ownDayTotal.get(day) || 0) + 1);
           var breakdown = dayBreakdown.get(day);
           if (!breakdown) {
@@ -191,10 +214,14 @@
           var raw = typeof m.Content === 'string' ? m.Content : '';
           var trimmed = raw.trim();
           if (trimmed && !trimmed.startsWith('http') && !trimmed.startsWith('{') && !trimmed.startsWith('<')) {
-            ownWordTotal += countWords(raw, ownWords);
+            var words = extractWords(raw);
+            ownWordTotal += words.length;
+            addWords(words, ownWords);
+            addWords(words, chat.ownWords);
           }
         } else {
           chat.other++;
+          chat.otherDay.set(day, (chat.otherDay.get(day) || 0) + 1);
         }
       }
     }
@@ -219,6 +246,7 @@
       .map(function (c) {
         var streak = computeStreak(c.days, maxDay);
         return {
+          id: c.id,
           name: c.name,
           group: false,
           len: streak ? streak.len : 0,
@@ -242,6 +270,7 @@
           .map(function (entry) {
             var chat = chatById.get(entry[0]);
             return {
+              id: chat ? chat.id : '',
               name: chat ? chat.name : 'Чат',
               group: chat ? chat.group : false,
               count: entry[1]
@@ -250,6 +279,58 @@
           .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ru'); });
         return { date: day, count: pair[1], breakdown: parts };
       });
+
+    var myRankById = new Map();
+    var totalRankById = new Map();
+    var otherRankById = new Map();
+    var streakRankById = new Map();
+    byMy.forEach(function (chat, index) { myRankById.set(chat.id, index + 1); });
+    byTotal.forEach(function (chat, index) { totalRankById.set(chat.id, index + 1); });
+    byOther.forEach(function (chat, index) { otherRankById.set(chat.id, index + 1); });
+    streaks.forEach(function (streak, index) { streakRankById.set(streak.id, index + 1); });
+
+    var chatDetails = {};
+    activeChats.forEach(function (chat) {
+      var streak = chat.group ? null : computeStreak(chat.days, maxDay);
+      var topDayDate = '';
+      var topDayTotal = -1;
+      chat.dayTotal.forEach(function (count, day) {
+        if (count > topDayTotal || (count === topDayTotal && (!topDayDate || day < topDayDate))) {
+          topDayDate = day;
+          topDayTotal = count;
+        }
+      });
+      chatDetails[chat.id] = {
+        id: chat.id,
+        name: chat.name,
+        group: chat.group,
+        my: chat.my,
+        other: chat.other,
+        total: chat.total,
+        activeDays: chat.days.size,
+        firstDay: chat.firstDay,
+        lastDay: chat.lastDay,
+        streak: streak ? {
+          len: streak.len,
+          start: streak.start,
+          end: streak.end,
+          ongoing: !!streak.ongoing
+        } : null,
+        topDay: topDayDate ? {
+          date: topDayDate,
+          total: topDayTotal,
+          my: chat.ownDay.get(topDayDate) || 0,
+          other: chat.otherDay.get(topDayDate) || 0
+        } : null,
+        topWords: topWords(chat.ownWords, 5),
+        ranks: {
+          my: myRankById.get(chat.id) || 0,
+          total: totalRankById.get(chat.id) || 0,
+          other: otherRankById.get(chat.id) || 0,
+          streak: chat.group ? 0 : (streakRankById.get(chat.id) || 0)
+        }
+      };
+    });
 
     var ownWordTopList = topWords(ownWords, 10);
     var ownWordTop = ownWordTopList[0] || { word: '—', count: 0 };
@@ -345,6 +426,7 @@
       totalRanking: byTotal.map(plainChat),
       otherRanking: byOther.map(plainChat),
       streaksRanking: streaks,
+      chatDetails: chatDetails,
       topDays: topDays,
       favWord: favWord,
       favCommentWord: favCommentWord,
