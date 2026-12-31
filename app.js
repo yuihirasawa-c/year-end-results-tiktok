@@ -5,7 +5,7 @@
   if (!TikTokStats) return;
   var computeStats = TikTokStats.computeStats;
 
-  var ARCHIVE_NAME = 'TikTok_Data_1798753328.zip';
+  var ARCHIVE_NAME = 'TikTok_Data.zip';
   var numberFormat = new Intl.NumberFormat('ru-RU');
 
   var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
