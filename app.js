@@ -441,12 +441,20 @@
     }
     var factsHtml = factRows.length ? '<ul class="p-facts">' + factRows.join('') + '</ul>' : '';
 
-    var words = chat.topWords || [];
-    var wordsHtml = words.length
-      ? '<div class="p-section-title">Твои частые слова в этом чате</div><div class="p-words">' + words.map(function (item) {
+    function wordsBlock(title, items) {
+      if (!items || !items.length) return '';
+      return '<div class="p-word-group">' +
+        '<div class="p-section-title">' + esc(title) + '</div>' +
+        '<div class="p-words">' + items.map(function (item) {
           return '<span class="p-word">' + esc(item.word) + ' <b>' + fmt(item.count) + '</b></span>';
-        }).join('') + '</div>'
-      : '';
+        }).join('') + '</div>' +
+      '</div>';
+    }
+
+    var wordStats = chat.words || {};
+    var wordsHtml = wordsBlock('Твои частые слова', wordStats.my) +
+      wordsBlock(chat.group ? 'Частые слова других участников' : 'Его частые слова', wordStats.other) +
+      wordsBlock(chat.group ? 'Твои + другие' : 'Твои + его', wordStats.combined);
 
     return {
       kicker: chat.group ? 'Групповой чат' : 'Статистика с собеседником',

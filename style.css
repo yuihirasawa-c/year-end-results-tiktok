@@ -1844,6 +1844,10 @@ code {
   font-weight: 600;
 }
 
+.p-word-group + .p-word-group {
+  margin-top: 16px;
+}
+
 .p-section-title {
   margin: 0 0 9px;
   color: var(--pink);

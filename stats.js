@@ -182,6 +182,8 @@
         ownDay: new Map(),
         otherDay: new Map(),
         ownWords: new Map(),
+        otherWords: new Map(),
+        combinedWords: new Map(),
         firstDay: '',
         lastDay: ''
       };
@@ -218,10 +220,18 @@
             ownWordTotal += words.length;
             addWords(words, ownWords);
             addWords(words, chat.ownWords);
+            addWords(words, chat.combinedWords);
           }
         } else {
           chat.other++;
           chat.otherDay.set(day, (chat.otherDay.get(day) || 0) + 1);
+          var otherRaw = typeof m.Content === 'string' ? m.Content : '';
+          var otherTrimmed = otherRaw.trim();
+          if (otherTrimmed && !otherTrimmed.startsWith('http') && !otherTrimmed.startsWith('{') && !otherTrimmed.startsWith('<')) {
+            var otherWordsList = extractWords(otherRaw);
+            addWords(otherWordsList, chat.otherWords);
+            addWords(otherWordsList, chat.combinedWords);
+          }
         }
       }
     }
@@ -323,6 +333,11 @@
           other: chat.otherDay.get(topDayDate) || 0
         } : null,
         topWords: topWords(chat.ownWords, 5),
+        words: {
+          my: topWords(chat.ownWords, 5),
+          other: topWords(chat.otherWords, 5),
+          combined: topWords(chat.combinedWords, 5)
+        },
         ranks: {
           my: myRankById.get(chat.id) || 0,
           total: totalRankById.get(chat.id) || 0,
