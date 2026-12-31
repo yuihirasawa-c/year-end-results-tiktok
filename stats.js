@@ -1,0 +1,338 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TikTokStats = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var YEAR = 2026;
+  var DAY_MS = 86400000;
+
+  var STOP_WORDS = new Set((
+    'и в во не что он на я с со как а то все всё она так его но да ты к у же вы за бы по только ее её мне было вот от меня еще ещё нет о об из ему теперь когда даже ну вдруг ли если уже или ни быть был него до вас нибудь опять уж вам сказал ведь там потом себя ничего ей может они тут где есть надо ней для мы тебя их чем была сам чтоб без будто чего раз тоже себе под будет ж тогда кто этот того потому этого какой совсем ним здесь эту сказать всех никогда сегодня можно при наконец два другой хоть после над больше тот через эти нас про всего них какая много разве три моя впрочем хорошо свою этой перед иногда лучше чуть том нельзя такой им более всегда конечно всю между тебе собой тобой мной нами вами ими эта те тех тем тому этих такая такое такие каких какие какого какое которые который которых которая которое кому кем куда откуда пока хотя поэтому зачем почему также лишь вон вроде типа просто вообще буквально кстати наверно наверное нужно будешь будем будете будут буду были для через среди около возле вокруг сквозь ради либо неужели именно почти весьма очень сейчас туда сюда оттуда сколько столько несколько мало самый самая самое самые своем своей своих твой твоя твое твои твоих твоего твоей ваш ваша ваше ваши наш наша наше наши мой моя мое мои моих моего моей свой своя свое свои чтобы один одна одно одни ' +
+    'это этом этому нее нем нему ними чей чья чье чьи сама сами своего своему твоему нашему вашему могут можешь можем можете мог могла могли пусть пускай вместо кроме причем зато однако словно значит четыре пять шесть семь восемь девять десять ' +
+    'ахах ахаха ахахах хаха хахаха хахахах хах лол кек окей ага угу ' +
+    'the to and of in is it you that for on with this be have are not but was or as at by from your my me i he she we they them his her its an if so do does did just like can will would there what which who when how all no yes get got im ur u r dont doesnt cant wont about into over after before more most some any very too also than then now here www http https com tiktok lol ok okay image camera share url sign key decrypt orig'
+  ).split(/\s+/));
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function dateOnly(value) {
+    if (typeof value !== 'string') return '';
+    var day = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+    if (day.slice(0, 4) !== String(YEAR)) return '';
+    var parts = day.split('-').map(Number);
+    var time = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+    var check = new Date(time);
+    if (check.getUTCFullYear() !== parts[0] || check.getUTCMonth() !== parts[1] - 1 || check.getUTCDate() !== parts[2]) return '';
+    return day;
+  }
+
+  function dayNumber(day) {
+    var p = day.split('-').map(Number);
+    return Date.UTC(p[0], p[1] - 1, p[2]) / DAY_MS;
+  }
+
+  function isPresent(value) {
+    if (value === null || value === undefined) return false;
+    var s = String(value).trim();
+    return s !== '' && s.toUpperCase() !== 'N/A';
+  }
+
+  function cleanText(text) {
+    var t = String(text === null || text === undefined ? '' : text);
+    t = t.replace(/(?:https?:\/\/|www\.)\S+/gi, ' ');
+    t = t.replace(/Camera_Image\/\S*/gi, ' ');
+    t = t.replace(/\[[^\]]*\]/g, ' ');
+    return t;
+  }
+
+  function countWords(text, target) {
+    var normalized = cleanText(text).toLowerCase().replace(/ё/g, 'е');
+    var tokens = normalized.match(/\p{L}+/gu);
+    if (!tokens) return 0;
+    var counted = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      var word = tokens[i];
+      if (word.length < 3 || STOP_WORDS.has(word)) continue;
+      target.set(word, (target.get(word) || 0) + 1);
+      counted++;
+    }
+    return counted;
+  }
+
+  function topWords(map, limit) {
+    return Array.from(map.entries())
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0], 'ru'); })
+      .slice(0, limit)
+      .map(function (pair) { return { word: pair[0], count: pair[1] }; });
+  }
+
+  function computeStreak(daysSet, maxDay) {
+    if (!daysSet || !daysSet.size) return null;
+    var days = Array.from(daysSet).sort();
+    var best = null;
+    var current = null;
+    for (var i = 0; i < days.length; i++) {
+      var day = days[i];
+      if (current && dayNumber(day) - dayNumber(current.end) === 1) {
+        current = { len: current.len + 1, start: current.start, end: day };
+      } else {
+        current = { len: 1, start: day, end: day };
+      }
+      if (!best || current.len > best.len) {
+        best = { len: current.len, start: current.start, end: current.end };
+      }
+    }
+    if (best && maxDay && best.end === maxDay) best.ongoing = true;
+    else if (best) best.ongoing = false;
+    return best;
+  }
+
+  function plainChat(chat) {
+    return {
+      name: chat.name,
+      group: chat.group,
+      my: chat.my,
+      other: chat.other,
+      total: chat.total
+    };
+  }
+
+  function computeStats(data) {
+    var dmObj = data && data['Direct Message'] && data['Direct Message']['Direct Messages'] && data['Direct Message']['Direct Messages']['ChatHistory'];
+    var gcObj = data && data['Direct Message'] && data['Direct Message']['Group Chat'] && data['Direct Message']['Group Chat']['GroupChat'];
+    var commentsRaw = data && data['Comment'] && data['Comment']['Comments'] && data['Comment']['Comments']['CommentsList'];
+
+    var dmEntries = isObject(dmObj) ? Object.entries(dmObj) : [];
+    var gcEntries = isObject(gcObj) ? Object.entries(gcObj) : [];
+    var commentsList = Array.isArray(commentsRaw) ? commentsRaw : [];
+
+    var fromCounts = new Map();
+    function scanFrom(arr) {
+      if (!Array.isArray(arr)) return;
+      for (var i = 0; i < arr.length; i++) {
+        var m = arr[i];
+        if (!m || typeof m !== 'object') continue;
+        var from = String(m.From === null || m.From === undefined ? '' : m.From);
+        fromCounts.set(from, (fromCounts.get(from) || 0) + 1);
+      }
+    }
+    dmEntries.forEach(function (entry) { scanFrom(entry[1]); });
+    gcEntries.forEach(function (entry) { scanFrom(entry[1]); });
+
+    var owner = '';
+    var ownerMsgs = -1;
+    fromCounts.forEach(function (count, from) {
+      if (count > ownerMsgs) {
+        ownerMsgs = count;
+        owner = from;
+      }
+    });
+
+    var chats = [];
+    var chatById = new Map();
+    var ownDayTotal = new Map();
+    var dayBreakdown = new Map();
+    var ownWords = new Map();
+    var ownWordTotal = 0;
+    var maxDay = '';
+
+    function processChat(key, arr, group) {
+      if (!Array.isArray(arr)) return;
+      var name;
+      if (group) {
+        var digitMatches = String(key).match(/\d+/g);
+        var digits = digitMatches ? digitMatches.join('') : '';
+        name = 'Групповой чат' + (digits ? ' · ' + digits.slice(-6) : '');
+      } else {
+        name = String(key)
+          .replace(/^Chat History with\s+/, '')
+          .replace(/:$/, '')
+          .trim() || 'Без имени';
+      }
+      var id = (group ? 'g:' : 'd:') + key;
+      var chat = { id: id, name: name, group: group, my: 0, other: 0, total: 0, days: new Set() };
+      chats.push(chat);
+      chatById.set(id, chat);
+
+      for (var i = 0; i < arr.length; i++) {
+        var m = arr[i];
+        if (!m || typeof m !== 'object') continue;
+        var day = dateOnly(m.Date);
+        if (!day) continue;
+        if (day > maxDay) maxDay = day;
+        var own = String(m.From === null || m.From === undefined ? '' : m.From) === owner;
+        chat.total++;
+        chat.days.add(day);
+        if (own) {
+          chat.my++;
+          ownDayTotal.set(day, (ownDayTotal.get(day) || 0) + 1);
+          var breakdown = dayBreakdown.get(day);
+          if (!breakdown) {
+            breakdown = new Map();
+            dayBreakdown.set(day, breakdown);
+          }
+          breakdown.set(id, (breakdown.get(id) || 0) + 1);
+
+          var raw = typeof m.Content === 'string' ? m.Content : '';
+          var trimmed = raw.trim();
+          if (trimmed && !trimmed.startsWith('http') && !trimmed.startsWith('{') && !trimmed.startsWith('<')) {
+            ownWordTotal += countWords(raw, ownWords);
+          }
+        } else {
+          chat.other++;
+        }
+      }
+    }
+
+    dmEntries.forEach(function (entry) { processChat(entry[0], entry[1], false); });
+    gcEntries.forEach(function (entry) { processChat(entry[0], entry[1], true); });
+
+    var activeChats = chats.filter(function (c) { return c.total > 0; });
+
+    var byMy = activeChats.slice().sort(function (a, b) {
+      return b.my - a.my || b.total - a.total || a.name.localeCompare(b.name, 'ru');
+    });
+    var byTotal = activeChats.slice().sort(function (a, b) {
+      return b.total - a.total || b.my - a.my || a.name.localeCompare(b.name, 'ru');
+    });
+    var byOther = activeChats.slice().sort(function (a, b) {
+      return b.other - a.other || b.total - a.total || a.name.localeCompare(b.name, 'ru');
+    });
+
+    var streaks = activeChats
+      .filter(function (c) { return !c.group; })
+      .map(function (c) {
+        var streak = computeStreak(c.days, maxDay);
+        return {
+          name: c.name,
+          group: false,
+          len: streak ? streak.len : 0,
+          start: streak ? streak.start : '',
+          end: streak ? streak.end : '',
+          ongoing: streak ? !!streak.ongoing : false
+        };
+      })
+      .filter(function (s) { return s.len > 0; })
+      .sort(function (a, b) {
+        return b.len - a.len || a.start.localeCompare(b.start) || a.name.localeCompare(b.name, 'ru');
+      });
+
+    var topDays = Array.from(ownDayTotal.entries())
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); })
+      .slice(0, 5)
+      .map(function (pair) {
+        var day = pair[0];
+        var breakdown = dayBreakdown.get(day) || new Map();
+        var parts = Array.from(breakdown.entries())
+          .map(function (entry) {
+            var chat = chatById.get(entry[0]);
+            return {
+              name: chat ? chat.name : 'Чат',
+              group: chat ? chat.group : false,
+              count: entry[1]
+            };
+          })
+          .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ru'); });
+        return { date: day, count: pair[1], breakdown: parts };
+      });
+
+    var ownWordTopList = topWords(ownWords, 10);
+    var ownWordTop = ownWordTopList[0] || { word: '—', count: 0 };
+    var favWord = {
+      word: ownWordTop.word,
+      count: ownWordTop.count,
+      total: ownWordTotal,
+      share: ownWordTotal ? (ownWordTop.count / ownWordTotal) * 100 : 0,
+      top: ownWordTopList
+    };
+
+    var commentDays = new Map();
+    var commentWords = new Map();
+    var commentWordTotal = 0;
+    var commentsCount = 0;
+    var photoCount = 0;
+    var stickerCount = 0;
+
+    for (var i = 0; i < commentsList.length; i++) {
+      var c = commentsList[i];
+      if (!c || typeof c !== 'object') continue;
+      var day = dateOnly(c.date !== undefined ? c.date : c.Date);
+      if (!day) continue;
+      commentsCount++;
+      if (isPresent(c.photo !== undefined ? c.photo : c.Photo)) photoCount++;
+      if (isPresent(c.sticker !== undefined ? c.sticker : c.Sticker)) stickerCount++;
+      commentDays.set(day, (commentDays.get(day) || 0) + 1);
+
+      var text = c.comment !== undefined ? c.comment : c.Comment;
+      if (typeof text === 'string' && text.trim()) {
+        commentWordTotal += countWords(text, commentWords);
+      }
+    }
+
+    var sortedCommentDays = Array.from(commentDays.entries())
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); });
+    var topCommentCount = sortedCommentDays.length ? sortedCommentDays[0][1] : 0;
+    var topCommentDates = sortedCommentDays
+      .filter(function (pair) { return pair[1] === topCommentCount; })
+      .map(function (pair) { return pair[0]; });
+
+    var commentWordTopList = topWords(commentWords, 10);
+    var commentWordTop = commentWordTopList[0] || { word: '—', count: 0 };
+    var favCommentWord = {
+      word: commentWordTop.word,
+      count: commentWordTop.count,
+      total: commentWordTotal,
+      share: commentWordTotal ? (commentWordTop.count / commentWordTotal) * 100 : 0,
+      top: commentWordTopList
+    };
+
+    var totalOwn = 0;
+    var totalOther = 0;
+    var totalAll = 0;
+    activeChats.forEach(function (c) {
+      totalOwn += c.my;
+      totalOther += c.other;
+      totalAll += c.total;
+    });
+
+    return {
+      year: YEAR,
+      owner: owner,
+      totals: {
+        ownMessages: totalOwn,
+        otherMessages: totalOther,
+        allMessages: totalAll,
+        activeChats: activeChats.length,
+        activeDays: ownDayTotal.size,
+        comments: commentsCount
+      },
+      myRanking: byMy.map(plainChat),
+      totalRanking: byTotal.map(plainChat),
+      otherRanking: byOther.map(plainChat),
+      streaksRanking: streaks,
+      topDays: topDays,
+      favWord: favWord,
+      favCommentWord: favCommentWord,
+      comments: {
+        total: commentsCount,
+        photo: photoCount,
+        sticker: stickerCount,
+        topDayCount: topCommentCount,
+        topDates: topCommentDates,
+        topDaysRanking: sortedCommentDays.slice(0, 5).map(function (pair) {
+          return { date: pair[0], count: pair[1] };
+        })
+      }
+    };
+  }
+
+  return {
+    YEAR: YEAR,
+    computeStats: computeStats,
+    _internal: { cleanText: cleanText, dateOnly: dateOnly, computeStreak: computeStreak }
+  };
+});

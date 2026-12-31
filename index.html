@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Итоги 2026 в TikTok</title>
+  <meta name="description" content="Личные итоги 2026 года в TikTok: любимые чаты, серии переписки, слова и комментарии. Считается локально из архива.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section class="upload-view" id="upload-view">
+    <div class="upload-glow glow-a" aria-hidden="true"></div>
+    <div class="upload-glow glow-b" aria-hidden="true"></div>
+    <div class="upload-inner">
+      <div class="upload-top">
+        <span class="brand-mark">26</span>
+        <span class="upload-edition">TikTok Wrapped · 2026</span>
+      </div>
+      <h1 class="upload-title">Итоги <span class="grad">2026</span><br>в TikTok</h1>
+      <p class="upload-lead">Загрузи свой архив — покажем, с кем ты переписывался больше всех, где была самая длинная серия и какое слово ты не мог не писать. Всё считается прямо в браузере.</p>
+      <div class="upload-actions">
+        <label class="dropzone" id="dropzone" for="file-input" tabindex="0" role="button" aria-label="Загрузить архив TikTok">
+          <span class="dz-icon" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16.5v1.7A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8v-1.7"/></svg>
+          </span>
+          <span class="dz-title">Перетащи ZIP-архив сюда</span>
+          <span class="dz-sub">или нажми, чтобы выбрать файл</span>
+        </label>
+        <input type="file" id="file-input" accept=".zip,.json,application/zip,application/json" hidden>
+        <button class="btn btn-primary" id="pick-btn" type="button">Выбрать архив</button>
+      </div>
+      <p class="upload-hint">Нужен ZIP из TikTok с файлом <code>user_data_tiktok.json</code> внутри. Файл никуда не отправляется.</p>
+      <div class="error-box" id="error-box" role="alert" hidden></div>
+      <div class="upload-foot">Личные итоги · сообщения и комментарии за 2026 год</div>
+    </div>
+  </section>
+
+  <div class="loading-view" id="loading-view" hidden>
+    <div class="loading-card" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loading-text">Распаковываю архив…</p>
+      <span>Всё происходит локально в браузере</span>
+    </div>
+  </div>
+
+  <main class="report" id="report" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#hero"><span class="brand-mark small">26</span><span class="brand-text">Итоги 2026</span></a>
+        <div class="topbar-right">
+          <span class="top-user" id="top-user"><span class="top-dot" aria-hidden="true"></span><span id="top-user-name">@—</span></span>
+          <button class="btn-ghost" type="button" data-reset>Другой архив</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero" id="hero">
+      <div class="hero-orb orb-pink" aria-hidden="true"></div>
+      <div class="hero-orb orb-cyan" aria-hidden="true"></div>
+      <div class="hero-ghost" aria-hidden="true">2026</div>
+      <div class="hero-inner">
+        <div class="hero-eyebrow anim a1"><span class="pill">Титульный лист</span><span class="hero-edition">TikTok Wrapped · 2026</span></div>
+        <h1 class="hero-title anim a2">Твои итоги<br><span class="grad">2026 года</span><br>в TikTok</h1>
+        <p class="hero-lead anim a3" id="hero-lead"></p>
+        <div class="hero-user anim a4">
+          <span class="avatar avatar-lg" id="hero-avatar" aria-hidden="true">T</span>
+          <div>
+            <div class="hero-user-name" id="hero-user-name">@—</div>
+            <div class="hero-user-sub">твой аккаунт в TikTok</div>
+          </div>
+        </div>
+        <div class="hero-stats anim a5" id="hero-stats"></div>
+        <div class="hero-bottom anim a6">
+          <a class="scroll-cta" href="#sec-my">Листать итоги
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+          </a>
+          <span class="hero-note" id="hero-note"></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrapped">
+      <div class="chapter-head block" id="chapter-1">
+        <span class="chapter-pill">Глава 1</span>
+        <h2>Сообщения</h2>
+        <p>Кто, где и когда — главное о твоей переписке за 2026 год. Личные и групповые чаты вместе.</p>
+      </div>
+
+      <section class="block section" id="sec-my">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">01</span> Твои сообщения</div>
+            <h3>Чаты, где ты писал больше всего</h3>
+            <p>Топ-5 чатов по количеству твоих сообщений за 2026 год.</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="my"></button>
+        </div>
+        <div class="panel"><ol class="rank-list" id="list-my"></ol></div>
+      </section>
+
+      <section class="block section" id="sec-total">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">02</span> Общий объём</div>
+            <h3>Чаты, где сообщений было больше всего</h3>
+            <p>Суммарно за 2026 год — твои сообщения и сообщения собеседника.</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="total"></button>
+        </div>
+        <div class="panel"><ol class="rank-list" id="list-total"></ol></div>
+      </section>
+
+      <section class="block section" id="sec-other">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">03</span> Инициатива собеседника</div>
+            <h3>Чаты, где активнее был собеседник</h3>
+            <p>Топ-5 по сообщениям второй стороны — рядом показываем разницу с твоим количеством сообщений в том же чате.</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="other"></button>
+        </div>
+        <div class="panel"><ol class="rank-list" id="list-other"></ol></div>
+      </section>
+
+      <section class="block section" id="sec-streak">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">04</span> Серии</div>
+            <h3>Самая длинная серия</h3>
+            <p>Дни подряд, когда в личном чате было хотя бы одно сообщение. Если серия идёт до сих пор — финиш обозначен «н.д.».</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="streak"></button>
+        </div>
+        <div class="panel"><ol class="rank-list" id="list-streak"></ol></div>
+      </section>
+
+      <section class="block section" id="sec-word">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">05</span> Слова</div>
+            <h3>Твоё любимое слово</h3>
+            <p>Самое частое слово в твоих сообщениях за 2026 год. Служебные слова, ссылки и подписи к медиа не считаем.</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="words"></button>
+        </div>
+        <div class="panel word-panel">
+          <div class="word-kicker">Слово года</div>
+          <div class="word" id="word-own">—</div>
+          <div class="word-meta-row">
+            <span class="word-count" id="word-own-count">0 раз</span>
+            <span class="word-extra" id="word-own-meta"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="block section" id="sec-days">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker"><span class="k-num">06</span> Дни</div>
+            <h3>Самый активный день</h3>
+            <p>Топ-5 дней по количеству твоих сообщений. В подробностях — сколько кому сообщений ушло в каждый из этих дней.</p>
+          </div>
+          <button class="btn-details" type="button" data-detail="days"></button>
+        </div>
+        <div class="panel"><ol class="rank-list" id="list-days"></ol></div>
+      </section>
+
+      <div class="chapter-head chapter-alt block" id="chapter-2">
+        <span class="chapter-pill pill-cyan">Глава 2</span>
+        <h2>Комментарии</h2>
+        <p>Что ты писал под видео за 2026 год: любимое слово, фото, стикеры и самый громкий день.</p>
+      </div>
+
+      <section class="block comments-section" id="sec-comments">
+        <div class="block-head">
+          <div class="block-copy">
+            <div class="kicker kicker-cyan"><span class="k-num">07–10</span> Комментарии</div>
+            <h3>Комментарии в деталях</h3>
+            <p id="comments-total-text">Статистика по комментариям за 2026 год.</p>
+          </div>
+        </div>
+
+        <div class="bento">
+          <article class="bcard b-word">
+            <span class="b-num">07</span>
+            <div class="b-kicker">Любимое слово в комментариях</div>
+            <div class="b-word-main" id="word-comment">—</div>
+            <div class="b-word-count" id="word-comment-count">0 раз</div>
+            <div class="b-word-meta" id="word-comment-meta"></div>
+            <button class="btn-details b-word-btn" type="button" data-detail="comment-words"></button>
+          </article>
+
+          <article class="bcard b-photo">
+            <span class="b-num">08</span>
+            <span class="b-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-4.5-4.5L7 21"/></svg>
+            </span>
+            <div class="b-big" id="comment-photo">0</div>
+            <div class="b-label">комментариев с фото</div>
+            <div class="b-sub" id="comment-photo-note"></div>
+          </article>
+
+          <article class="bcard b-sticker">
+            <span class="b-num">09</span>
+            <span class="b-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-8-8"/><path d="M12 4a8 8 0 0 1 8 8h-5a3 3 0 0 1-3-3V4Z"/><path d="M9.5 14.5h.01M14.5 14.5h.01"/></svg>
+            </span>
+            <div class="b-big b-big-cyan" id="comment-sticker">0</div>
+            <div class="b-label">комментариев со стикерами</div>
+            <div class="b-sub" id="comment-sticker-note"></div>
+          </article>
+
+          <article class="bcard b-day">
+            <span class="b-num">10</span>
+            <div class="b-day-copy">
+              <div class="b-kicker">День с максимумом комментариев</div>
+              <div class="b-day-date" id="comment-day-date">—</div>
+              <div class="b-day-extra" id="comment-day-extra"></div>
+            </div>
+            <div class="b-day-right">
+              <div class="b-big" id="comment-day-count">0</div>
+              <div class="b-label" id="comment-day-label">комментариев</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <footer class="footer block">
+        <div class="footer-top">
+          <div>
+            <div class="footer-brand">Итоги 2026 в TikTok</div>
+            <p>Собрано из твоего архива TikTok. Файл обработан локально в браузере и никуда не отправлялся.</p>
+          </div>
+          <div class="footer-actions">
+            <a class="btn-ghost" href="#hero">Наверх</a>
+            <button class="btn btn-primary btn-sm" type="button" data-reset>Другой архив</button>
+          </div>
+        </div>
+        <div class="method">
+          <div class="method-title">Как считали</div>
+          <ul>
+            <li>Берём только 2026 год: сообщения личных и групповых чатов и комментарии под видео.</li>
+            <li>«Собеседник» — все участники чата, кроме тебя; в личном чате это один человек.</li>
+            <li>Серия — дни подряд, когда в личном чате было хотя бы одно сообщение с любой стороны. «н.д.» — серия доходит до последнего дня архива.</li>
+            <li>Любимое слово — самое частое слово длиной от 3 букв без служебных слов, ссылок и подписей к медиа.</li>
+            <li>Фото и стикеры считаются по полям photo и sticker в комментариях; один комментарий может попасть в оба счётчика.</li>
+          </ul>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-subtitle" tabindex="-1">
+      <div class="modal-head">
+        <div class="modal-head-copy">
+          <div class="modal-kicker" id="modal-kicker">Глава 1 · Подробности</div>
+          <h3 class="modal-title" id="modal-title">Заголовок</h3>
+          <p class="modal-subtitle" id="modal-subtitle"></p>
+        </div>
+        <button class="modal-close" id="modal-close" type="button" data-close aria-label="Закрыть">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="jszip.min.js"></script>
+  <script src="stats.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

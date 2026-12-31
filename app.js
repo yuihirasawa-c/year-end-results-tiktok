@@ -1,0 +1,829 @@
+(function () {
+  'use strict';
+
+  var TikTokStats = window.TikTokStats;
+  if (!TikTokStats) return;
+  var computeStats = TikTokStats.computeStats;
+
+  var ARCHIVE_NAME = 'TikTok_Data_1798753328.zip';
+  var numberFormat = new Intl.NumberFormat('ru-RU');
+
+  var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+  var ARROW_RIGHT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+  var NO_DATA_TEXT = 'Нет данных за 2026 год';
+
+  var state = {
+    stats: null,
+    loadToken: 0,
+    lastFocus: null,
+    observer: null
+  };
+
+  function $(selector, root) {
+    return (root || document).querySelector(selector);
+  }
+
+  function $$(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function fmt(value) {
+    return numberFormat.format(Math.round(Number(value) || 0));
+  }
+
+  function plural(count, one, few, many) {
+    var n = Math.abs(Math.trunc(Number(count) || 0));
+    var mod100 = n % 100;
+    var mod10 = n % 10;
+    if (mod100 >= 11 && mod100 <= 14) return many;
+    if (mod10 === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4) return few;
+    return many;
+  }
+
+  function fmtDate(iso, style) {
+    if (!iso) return '—';
+    var parts = String(iso).split('-').map(Number);
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '—';
+    var months = style === 'long' ? MONTHS_GEN : MONTHS_SHORT;
+    return parts[2] + ' ' + months[parts[1] - 1] + ' ' + parts[0];
+  }
+
+  function fmtPct(value) {
+    if (!isFinite(value) || value <= 0) return '0%';
+    if (value < 0.1) return '<0,1%';
+    return value.toFixed(1).replace('.', ',') + '%';
+  }
+
+  function clampPct(value) {
+    var n = Number(value) || 0;
+    return Math.max(0, Math.min(100, Math.round(n * 10) / 10));
+  }
+
+  function hashHue(str) {
+    var text = String(str || '');
+    var hash = 0;
+    for (var i = 0; i < text.length; i++) {
+      hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+    }
+    return hash % 360;
+  }
+
+  function initialOf(name, group) {
+    if (group) return '#';
+    var chars = Array.from(String(name || '').trim());
+    var first = chars.length ? chars[0] : '?';
+    return first.toUpperCase();
+  }
+
+  function avatarHTML(name, group, extraClass) {
+    return '<span class="avatar' + (extraClass ? ' ' + extraClass : '') + '" style="--hue:' + hashHue(name) + '" aria-hidden="true">' + esc(initialOf(name, group)) + '</span>';
+  }
+
+  function ownUnit(count) {
+    return plural(count, 'твоё сообщение', 'твоих сообщения', 'твоих сообщений');
+  }
+
+  function otherUnit(count) {
+    return plural(count, 'сообщение собеседника', 'сообщения собеседника', 'сообщений собеседника');
+  }
+
+  function messageUnit(count) {
+    return plural(count, 'сообщение', 'сообщения', 'сообщений');
+  }
+
+  function daysUnit(count) {
+    return plural(count, 'день', 'дня', 'дней');
+  }
+
+  function chatUnit(count) {
+    return plural(count, 'чат', 'чата', 'чатов');
+  }
+
+  function diffText(chat) {
+    var diff = chat.other - chat.my;
+    if (diff < 0) return 'на <b>' + fmt(-diff) + '</b> меньше, чем твоё количество сообщений в том же чате';
+    if (diff > 0) return 'на <b>' + fmt(diff) + '</b> больше, чем твоё количество сообщений в том же чате';
+    return 'столько же, сколько твоих сообщений в том же чате';
+  }
+
+  function streakNote(streak) {
+    var end = streak.ongoing
+      ? '<b class="ond">н.д.</b><span class="chip-ongoing">идёт сейчас</span>'
+      : '<b>' + esc(fmtDate(streak.end, 'short')) + '</b>';
+    return 'старт — <b>' + esc(fmtDate(streak.start, 'short')) + '</b> · финиш — ' + end;
+  }
+
+  function setWordSize(el, word) {
+    var length = Array.from(String(word || '')).length;
+    el.classList.toggle('is-long', length > 9);
+    el.classList.toggle('is-xlong', length > 16);
+  }
+
+  function setDetailButton(kind, sub) {
+    var btn = document.querySelector('[data-detail="' + kind + '"]');
+    if (!btn) return;
+    btn.innerHTML = 'Подробнее <span class="btn-sub">' + esc(sub) + '</span>' + ARROW_RIGHT;
+  }
+
+  /* ---------- Rendering ---------- */
+
+  function renderHero() {
+    var stats = state.stats;
+    var totals = stats.totals;
+    var ownerLabel = stats.owner ? '@' + stats.owner : 'Твой аккаунт';
+
+    $('#top-user-name').textContent = stats.owner ? '@' + stats.owner : 'аккаунт';
+    $('#hero-user-name').textContent = ownerLabel;
+    var heroAvatar = $('#hero-avatar');
+    heroAvatar.style.setProperty('--hue', hashHue(stats.owner || 'T'));
+    heroAvatar.textContent = initialOf(stats.owner || 'T', false);
+
+    $('#hero-lead').innerHTML =
+      'За год — <b>' + fmt(totals.ownMessages) + '</b> ' + ownUnit(totals.ownMessages) +
+      ' в <b>' + fmt(totals.activeChats) + '</b> ' + plural(totals.activeChats, 'чате', 'чатах', 'чатах') +
+      ', <b>' + fmt(totals.comments) + '</b> ' + plural(totals.comments, 'комментарий', 'комментария', 'комментариев') +
+      ' и <b>' + fmt(totals.activeDays) + '</b> ' + daysUnit(totals.activeDays) +
+      ' с перепиской. Самое интересное — ниже.';
+
+    var cards = [
+      { value: fmt(totals.ownMessages), label: 'твоих сообщений' },
+      { value: fmt(totals.activeChats), label: 'активных чатов' },
+      { value: fmt(totals.comments), label: 'комментариев' },
+      { value: fmt(totals.activeDays), label: 'дней с сообщениями' }
+    ];
+    $('#hero-stats').innerHTML = cards.map(function (card) {
+      return '<div class="hstat"><div class="hstat-val">' + esc(card.value) + '</div><div class="hstat-label">' + esc(card.label) + '</div></div>';
+    }).join('');
+
+    $('#hero-note').textContent = totals.allMessages
+      ? 'Всего в чатах — ' + fmt(totals.allMessages) + ' ' + messageUnit(totals.allMessages)
+      : '';
+  }
+
+  function rankRow(opts) {
+    var pct = opts.value > 0 && opts.max > 0 ? Math.max(2, clampPct(opts.value / opts.max * 100)) : 0;
+    var first = opts.rank === 1;
+    return '<li class="rank-item' + (first ? ' is-first' : '') + '">' +
+      '<span class="rank-num">' + String(opts.rank).padStart(2, '0') + '</span>' +
+      avatarHTML(opts.name, opts.group) +
+      '<div class="rank-main">' +
+        '<div class="rank-row">' +
+          '<div class="rank-name">' + esc(opts.name) + (opts.group ? ' <span class="tag-group">групповой</span>' : '') + '</div>' +
+          '<div class="rank-value">' + fmt(opts.value) + ' <small>' + esc(opts.unit) + '</small></div>' +
+        '</div>' +
+        '<div class="bar"><i style="--w:' + pct.toFixed(1) + '%"></i></div>' +
+        '<div class="rank-note">' + opts.note + '</div>' +
+      '</div>' +
+    '</li>';
+  }
+
+  function emptyListItem() {
+    return '<li class="empty-state">' + esc(NO_DATA_TEXT) + '</li>';
+  }
+
+  function renderLists() {
+    var stats = state.stats;
+
+    var topMy = stats.myRanking.slice(0, 5);
+    var maxMy = topMy.length ? Math.max(topMy[0].my, 1) : 1;
+    $('#list-my').innerHTML = topMy.length ? topMy.map(function (chat, index) {
+      return rankRow({
+        rank: index + 1,
+        name: chat.name,
+        group: chat.group,
+        value: chat.my,
+        unit: ownUnit(chat.my),
+        max: maxMy,
+        note: 'всего в чате — <b>' + fmt(chat.total) + '</b> · собеседник — <b>' + fmt(chat.other) + '</b>'
+      });
+    }).join('') : emptyListItem();
+
+    var topTotal = stats.totalRanking.slice(0, 5);
+    var maxTotal = topTotal.length ? Math.max(topTotal[0].total, 1) : 1;
+    $('#list-total').innerHTML = topTotal.length ? topTotal.map(function (chat, index) {
+      return rankRow({
+        rank: index + 1,
+        name: chat.name,
+        group: chat.group,
+        value: chat.total,
+        unit: messageUnit(chat.total),
+        max: maxTotal,
+        note: 'ты — <b>' + fmt(chat.my) + '</b> · собеседник — <b>' + fmt(chat.other) + '</b>'
+      });
+    }).join('') : emptyListItem();
+
+    var topOther = stats.otherRanking.slice(0, 5);
+    var maxOther = topOther.length ? Math.max(topOther[0].other, 1) : 1;
+    $('#list-other').innerHTML = topOther.length ? topOther.map(function (chat, index) {
+      return rankRow({
+        rank: index + 1,
+        name: chat.name,
+        group: chat.group,
+        value: chat.other,
+        unit: otherUnit(chat.other),
+        max: maxOther,
+        note: diffText(chat)
+      });
+    }).join('') : emptyListItem();
+
+    var topStreak = stats.streaksRanking.slice(0, 5);
+    var maxStreak = topStreak.length ? Math.max(topStreak[0].len, 1) : 1;
+    $('#list-streak').innerHTML = topStreak.length ? topStreak.map(function (streak, index) {
+      return rankRow({
+        rank: index + 1,
+        name: streak.name,
+        group: false,
+        value: streak.len,
+        unit: daysUnit(streak.len) + ' подряд',
+        max: maxStreak,
+        note: streakNote(streak)
+      });
+    }).join('') : emptyListItem();
+
+    var topDays = stats.topDays;
+    var maxDay = topDays.length ? Math.max(topDays[0].count, 1) : 1;
+    $('#list-days').innerHTML = topDays.length ? topDays.map(function (day, index) {
+      var note = '';
+      if (day.breakdown.length) {
+        note = 'больше всего — ' + esc(day.breakdown[0].name) + ' (' + fmt(day.breakdown[0].count) + ')';
+      }
+      return rankRow({
+        rank: index + 1,
+        name: fmtDate(day.date, 'long'),
+        group: false,
+        value: day.count,
+        unit: messageUnit(day.count),
+        max: maxDay,
+        note: note
+      });
+    }).join('') : emptyListItem();
+
+    setDetailButton('my', fmt(stats.myRanking.length) + ' ' + chatUnit(stats.myRanking.length));
+    setDetailButton('total', fmt(stats.totalRanking.length) + ' ' + chatUnit(stats.totalRanking.length));
+    setDetailButton('other', fmt(stats.otherRanking.length) + ' ' + chatUnit(stats.otherRanking.length));
+    setDetailButton('streak', fmt(stats.streaksRanking.length) + ' ' + chatUnit(stats.streaksRanking.length));
+    setDetailButton('days', fmt(topDays.length) + ' ' + daysUnit(topDays.length));
+  }
+
+  function renderWord() {
+    var wordStats = state.stats.favWord;
+    var el = $('#word-own');
+    el.textContent = wordStats.word;
+    setWordSize(el, wordStats.word);
+    $('#word-own-count').textContent = fmt(wordStats.count) + ' ' + plural(wordStats.count, 'раз', 'раза', 'раз');
+    $('#word-own-meta').textContent = wordStats.total
+      ? fmtPct(wordStats.share) + ' от всех слов · ' + fmt(wordStats.total) + ' слов в анализе'
+      : 'В сообщениях пока нет слов для анализа';
+    setDetailButton('words', 'топ-10 слов');
+  }
+
+  function renderComments() {
+    var stats = state.stats;
+    var comments = stats.comments;
+    var wordStats = stats.favCommentWord;
+
+    $('#comments-total-text').textContent = 'За 2026 год — ' + fmt(comments.total) + ' ' + plural(comments.total, 'комментарий', 'комментария', 'комментариев') + '. Фото и стикеры считаются отдельно.';
+
+    var wordEl = $('#word-comment');
+    wordEl.textContent = wordStats.word;
+    setWordSize(wordEl, wordStats.word);
+    $('#word-comment-count').textContent = fmt(wordStats.count) + ' ' + plural(wordStats.count, 'раз', 'раза', 'раз');
+    $('#word-comment-meta').textContent = wordStats.total
+      ? fmtPct(wordStats.share) + ' от всех слов в комментариях · ' + fmt(wordStats.total) + ' слов в анализе'
+      : 'В комментариях пока нет слов для анализа';
+    setDetailButton('comment-words', 'топ-10 слов');
+
+    $('#comment-photo').textContent = fmt(comments.photo);
+    $('#comment-photo-note').textContent = comments.photo === 0
+      ? (comments.total ? 'ни одного из ' + fmt(comments.total) + ' ' + plural(comments.total, 'комментария', 'комментариев', 'комментариев') : 'комментариев пока нет')
+      : 'из ' + fmt(comments.total) + ' ' + plural(comments.total, 'комментария', 'комментариев', 'комментариев');
+
+    $('#comment-sticker').textContent = fmt(comments.sticker);
+    $('#comment-sticker-note').textContent = comments.total
+      ? 'из ' + fmt(comments.total) + ' ' + plural(comments.total, 'комментария', 'комментариев', 'комментариев')
+      : 'комментариев пока нет';
+
+    var dates = comments.topDates || [];
+    $('#comment-day-count').textContent = fmt(comments.topDayCount);
+    $('#comment-day-label').textContent = plural(comments.topDayCount, 'комментарий', 'комментария', 'комментариев');
+    $('#comment-day-date').textContent = dates.length ? fmtDate(dates[0], 'long') : '—';
+
+    if (dates.length > 1) {
+      $('#comment-day-extra').textContent = 'Ещё ' + dates.slice(1).map(function (date) { return fmtDate(date, 'long'); }).join(', ') + ' — столько же комментариев';
+    } else if (dates.length === 1) {
+      $('#comment-day-extra').textContent = 'Единственный пик года';
+    } else {
+      $('#comment-day-extra').textContent = 'За 2026 год комментариев не было';
+    }
+  }
+
+  /* ---------- Modal ---------- */
+
+  function mRow(opts) {
+    var pct = opts.value > 0 && opts.max > 0 ? Math.max(2, clampPct(opts.value / opts.max * 100)) : 0;
+    return '<div class="m-row">' +
+      '<span class="m-rank">' + opts.rank + '</span>' +
+      avatarHTML(opts.name, opts.group, 'avatar-sm') +
+      '<div class="m-main">' +
+        '<div class="m-name">' + esc(opts.name) + (opts.group ? ' <span class="tag-group">групповой</span>' : '') + '</div>' +
+        '<div class="m-bar"><i style="--w:' + pct.toFixed(1) + '%"></i></div>' +
+        '<div class="m-sub">' + (opts.sub || '') + '</div>' +
+      '</div>' +
+      '<div class="m-val">' + fmt(opts.value) + '<small>' + esc(opts.unit) + '</small></div>' +
+    '</div>';
+  }
+
+  function emptyModal() {
+    return '<div class="m-empty">' + esc(NO_DATA_TEXT) + '</div>';
+  }
+
+  function buildModal(kind) {
+    var stats = state.stats;
+
+    if (kind === 'my') {
+      var myRows = stats.myRanking;
+      var myMax = myRows.length ? Math.max(myRows[0].my, 1) : 1;
+      return {
+        kicker: 'Глава 1 · Твои сообщения',
+        title: 'Все чаты по твоим сообщениям',
+        subtitle: fmt(stats.totals.ownMessages) + ' ' + plural(stats.totals.ownMessages, 'сообщение', 'сообщения', 'сообщений') + ' в ' + fmt(myRows.length) + ' ' + plural(myRows.length, 'чате', 'чатах', 'чатах') + ' · 2026 год',
+        html: myRows.length ? myRows.map(function (chat, index) {
+          return mRow({
+            rank: index + 1,
+            name: chat.name,
+            group: chat.group,
+            value: chat.my,
+            unit: ownUnit(chat.my),
+            max: myMax,
+            sub: 'всего в чате — ' + fmt(chat.total) + ' · собеседник — ' + fmt(chat.other)
+          });
+        }).join('') : emptyModal()
+      };
+    }
+
+    if (kind === 'total') {
+      var totalRows = stats.totalRanking;
+      var totalMax = totalRows.length ? Math.max(totalRows[0].total, 1) : 1;
+      return {
+        kicker: 'Глава 1 · Общий объём',
+        title: 'Все чаты по общему количеству сообщений',
+        subtitle: 'Твои и входящие сообщения за 2026 год · всего ' + fmt(stats.totals.allMessages) + ' ' + messageUnit(stats.totals.allMessages),
+        html: totalRows.length ? totalRows.map(function (chat, index) {
+          return mRow({
+            rank: index + 1,
+            name: chat.name,
+            group: chat.group,
+            value: chat.total,
+            unit: messageUnit(chat.total),
+            max: totalMax,
+            sub: 'ты — ' + fmt(chat.my) + ' · собеседник — ' + fmt(chat.other)
+          });
+        }).join('') : emptyModal()
+      };
+    }
+
+    if (kind === 'other') {
+      var otherRows = stats.otherRanking;
+      var otherMax = otherRows.length ? Math.max(otherRows[0].other, 1) : 1;
+      return {
+        kicker: 'Глава 1 · Инициатива собеседника',
+        title: 'Все чаты по сообщениям собеседника',
+        subtitle: 'Сообщения второй стороны за 2026 год · разница с твоими сообщениями в том же чате',
+        html: otherRows.length ? otherRows.map(function (chat, index) {
+          return mRow({
+            rank: index + 1,
+            name: chat.name,
+            group: chat.group,
+            value: chat.other,
+            unit: otherUnit(chat.other),
+            max: otherMax,
+            sub: diffText(chat)
+          });
+        }).join('') : emptyModal()
+      };
+    }
+
+    if (kind === 'streak') {
+      var streakRows = stats.streaksRanking;
+      var streakMax = streakRows.length ? Math.max(streakRows[0].len, 1) : 1;
+      return {
+        kicker: 'Глава 1 · Серии',
+        title: 'Все серии переписки',
+        subtitle: 'Дни подряд с хотя бы одним сообщением в личном чате · «н.д.» — серия идёт до сих пор · ' + fmt(streakRows.length) + ' ' + chatUnit(streakRows.length),
+        html: streakRows.length ? streakRows.map(function (streak, index) {
+          return mRow({
+            rank: index + 1,
+            name: streak.name,
+            group: false,
+            value: streak.len,
+            unit: daysUnit(streak.len) + ' подряд',
+            max: streakMax,
+            sub: streakNote(streak)
+          });
+        }).join('') : emptyModal()
+      };
+    }
+
+    if (kind === 'words' || kind === 'comment-words') {
+      var isComments = kind === 'comment-words';
+      var wordStats = isComments ? stats.favCommentWord : stats.favWord;
+      var top = wordStats.top || [];
+      var maxWord = top.length ? Math.max(top[0].count, 1) : 1;
+      var wordRows = top.map(function (item, index) {
+        return mRow({
+          rank: index + 1,
+          name: item.word,
+          group: false,
+          value: item.count,
+          unit: plural(item.count, 'раз', 'раза', 'раз'),
+          max: maxWord,
+          sub: wordStats.total ? fmtPct(item.count / wordStats.total * 100) + (isComments ? ' от всех слов в комментариях' : ' от всех слов') : ''
+        });
+      }).join('');
+      return {
+        kicker: isComments ? 'Глава 2 · Комментарии' : 'Глава 1 · Слова',
+        title: isComments ? 'Топ-10 слов в комментариях' : 'Топ-10 твоих слов',
+        subtitle: wordStats.total
+          ? 'Служебные слова, ссылки и подписи к медиа не считаем · ' + fmt(wordStats.total) + ' слов в анализе · 2026 год'
+          : 'Слов для анализа пока нет',
+        html: top.length ? wordRows : emptyModal()
+      };
+    }
+
+    if (kind === 'days') {
+      var dayRows = stats.topDays;
+      var daysHtml = dayRows.length ? dayRows.map(function (day, index) {
+        var dayMax = day.breakdown.length ? Math.max(day.breakdown[0].count, 1) : 1;
+        var breakdownHtml = day.breakdown.length ? day.breakdown.map(function (part, partIndex) {
+          return mRow({
+            rank: partIndex + 1,
+            name: part.name,
+            group: part.group,
+            value: part.count,
+            unit: messageUnit(part.count),
+            max: dayMax,
+            sub: ''
+          });
+        }).join('') : '<div class="m-empty">В этот день не было сообщений</div>';
+
+        return '<section class="m-day">' +
+          '<div class="m-day-head">' +
+            '<div>' +
+              '<div class="m-day-date">' + esc(fmtDate(day.date, 'long')) + '</div>' +
+              '<div class="m-day-sub">' + fmt(day.count) + ' ' + messageUnit(day.count) + ' · ' + fmt(day.breakdown.length) + ' ' + chatUnit(day.breakdown.length) + '</div>' +
+            '</div>' +
+            '<span class="m-day-badge">День ' + (index + 1) + '</span>' +
+          '</div>' +
+          '<div class="m-day-list">' + breakdownHtml + '</div>' +
+        '</section>';
+      }).join('') : emptyModal();
+
+      return {
+        kicker: 'Глава 1 · Пиковые дни',
+        title: 'Пиковые дни по чатам',
+        subtitle: 'Твои сообщения в 5 самых активных дней — по чатам, от большего к меньшему',
+        html: daysHtml
+      };
+    }
+
+    return null;
+  }
+
+  function openModal(kind) {
+    if (!state.stats) return;
+    var content = buildModal(kind);
+    if (!content) return;
+
+    state.lastFocus = document.activeElement;
+    $('#modal-kicker').textContent = content.kicker;
+    $('#modal-title').textContent = content.title;
+    $('#modal-subtitle').textContent = content.subtitle;
+    $('#modal-body').innerHTML = content.html;
+    $('#modal-body').scrollTop = 0;
+    $('#modal').hidden = false;
+    document.body.classList.add('modal-open');
+    $('#modal-close').focus();
+  }
+
+  function closeModal() {
+    var modal = $('#modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    if (state.lastFocus && typeof state.lastFocus.focus === 'function') {
+      state.lastFocus.focus();
+    }
+    state.lastFocus = null;
+  }
+
+  /* ---------- Archive loading ---------- */
+
+  function isTikTokData(data) {
+    return !!data && typeof data === 'object' && (!!data['Direct Message'] || !!data['Comment']);
+  }
+
+  function nextPaint() {
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        setTimeout(resolve, 30);
+      });
+    });
+  }
+
+  function showLoading(text) {
+    $('#loading-text').textContent = text;
+    $('#loading-view').hidden = false;
+  }
+
+  function hideLoading() {
+    $('#loading-view').hidden = true;
+  }
+
+  function showError(message) {
+    hideLoading();
+    $('#upload-view').hidden = false;
+    $('#report').hidden = true;
+    var box = $('#error-box');
+    box.textContent = message;
+    box.hidden = false;
+  }
+
+  function hideError() {
+    $('#error-box').hidden = true;
+  }
+
+  function readZip(buffer, depth) {
+    if (depth > 4) {
+      return Promise.reject(new Error('Слишком много вложенных архивов.'));
+    }
+    return JSZip.loadAsync(buffer).catch(function () {
+      throw new Error('Не удалось открыть ZIP-архив. Убедись, что это архив из TikTok.');
+    }).then(function (zip) {
+      var entries = Object.keys(zip.files).map(function (name) { return zip.files[name]; }).filter(function (entry) { return !entry.dir; });
+      var jsonEntries = entries.filter(function (entry) { return /\.json$/i.test(entry.name); });
+      jsonEntries.sort(function (a, b) {
+        var aPreferred = /(^|\/)user_data_tiktok\.json$/i.test(a.name) ? 0 : 1;
+        var bPreferred = /(^|\/)user_data_tiktok\.json$/i.test(b.name) ? 0 : 1;
+        return aPreferred - bPreferred;
+      });
+
+      var chain = Promise.resolve(null);
+      jsonEntries.forEach(function (entry) {
+        chain = chain.then(function (found) {
+          if (found) return found;
+          return entry.async('string').then(function (text) {
+            if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+            var data;
+            try { data = JSON.parse(text); } catch (err) { return null; }
+            return isTikTokData(data) ? data : null;
+          }).catch(function () { return null; });
+        });
+      });
+
+      return chain.then(function (found) {
+        if (found) return found;
+        var zipEntries = entries.filter(function (entry) { return /\.zip$/i.test(entry.name); });
+        var nestedChain = Promise.resolve(null);
+        zipEntries.forEach(function (entry) {
+          nestedChain = nestedChain.then(function (nestedFound) {
+            if (nestedFound) return nestedFound;
+            return entry.async('arraybuffer').then(function (nestedBuffer) {
+              return readZip(nestedBuffer, depth + 1);
+            }).catch(function (err) {
+              if (depth >= 4) throw err;
+              return null;
+            });
+          });
+        });
+        return nestedChain.then(function (nestedFound) {
+          if (nestedFound) return nestedFound;
+          throw new Error('В архиве не найден user_data_tiktok.json с сообщениями и комментариями.');
+        });
+      });
+    });
+  }
+
+  function extractTikTokData(buffer, name) {
+    var lower = String(name || '').toLowerCase();
+    if (lower.endsWith('.json')) {
+      var text = new TextDecoder('utf-8').decode(buffer);
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      var data;
+      try { data = JSON.parse(text); } catch (err) {
+        return Promise.reject(new Error('Не удалось прочитать JSON-файл.'));
+      }
+      if (isTikTokData(data)) return Promise.resolve(data);
+      return Promise.reject(new Error('В этом JSON нет данных TikTok.'));
+    }
+    if (typeof JSZip === 'undefined') {
+      return Promise.reject(new Error('Не загрузилась библиотека для чтения ZIP-архивов.'));
+    }
+    return readZip(buffer, 0);
+  }
+
+  function setupReveal() {
+    if (state.observer) {
+      state.observer.disconnect();
+      state.observer = null;
+    }
+    var blocks = $$('.block');
+    if (!('IntersectionObserver' in window)) {
+      blocks.forEach(function (block) { block.classList.add('in'); });
+      return;
+    }
+    state.observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          state.observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' });
+    blocks.forEach(function (block) { state.observer.observe(block); });
+  }
+
+  function renderReport(stats) {
+    state.stats = stats;
+    renderHero();
+    renderLists();
+    renderWord();
+    renderComments();
+    $('#upload-view').hidden = true;
+    hideLoading();
+    $('#report').hidden = false;
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setupReveal();
+  }
+
+  function handleBuffer(buffer, name) {
+    var token = ++state.loadToken;
+    hideError();
+    showLoading('Распаковываю архив…');
+    return nextPaint().then(function () {
+      return extractTikTokData(buffer, name);
+    }).then(function (data) {
+      if (token !== state.loadToken) return null;
+      $('#loading-text').textContent = 'Считаю сообщения и комментарии…';
+      return nextPaint().then(function () {
+        if (token !== state.loadToken) return null;
+        var stats = computeStats(data);
+        $('#loading-text').textContent = 'Собираю итоги…';
+        return nextPaint().then(function () {
+          if (token !== state.loadToken) return null;
+          renderReport(stats);
+        });
+      });
+    }).catch(function (error) {
+      if (token !== state.loadToken) return;
+      showError(error && error.message ? error.message : 'Не получилось прочитать архив.');
+    });
+  }
+
+  function loadFile(file) {
+    hideError();
+    file.arrayBuffer().then(function (buffer) {
+      return handleBuffer(buffer, file.name || '');
+    }).catch(function () {
+      showError('Не удалось прочитать файл. Попробуй выбрать его ещё раз.');
+    });
+  }
+
+  function resetView() {
+    closeModal();
+    state.stats = null;
+    state.loadToken++;
+    $('#report').hidden = true;
+    $('#loading-view').hidden = true;
+    $('#upload-view').hidden = false;
+    $('#error-box').hidden = true;
+    $('#file-input').value = '';
+    document.body.classList.remove('modal-open');
+    if (state.observer) {
+      state.observer.disconnect();
+      state.observer = null;
+    }
+    $$('.block').forEach(function (block) { block.classList.remove('in'); });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function tryAutoLoad() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    fetch(ARCHIVE_NAME, { cache: 'no-store' }).then(function (response) {
+      if (!response.ok) return null;
+      var contentType = response.headers.get('content-type') || '';
+      if (!/zip|octet-stream|json/i.test(contentType)) return null;
+      return response.arrayBuffer();
+    }).then(function (buffer) {
+      if (!buffer || buffer.byteLength < 1000) return;
+      return handleBuffer(buffer, ARCHIVE_NAME);
+    }).catch(function () {
+      // Автозагрузка не удалась — пользователь выберет файл вручную.
+    });
+  }
+
+  /* ---------- Events ---------- */
+
+  function bindEvents() {
+    var fileInput = $('#file-input');
+    var dropzone = $('#dropzone');
+
+    $('#pick-btn').addEventListener('click', function () {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (file) loadFile(file);
+    });
+
+    dropzone.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach(function (eventName) {
+      dropzone.addEventListener(eventName, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        dropzone.classList.add('is-over');
+      });
+    });
+
+    ['dragleave', 'dragend', 'drop'].forEach(function (eventName) {
+      dropzone.addEventListener(eventName, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        dropzone.classList.remove('is-over');
+      });
+    });
+
+    dropzone.addEventListener('drop', function (event) {
+      var transfer = event.dataTransfer;
+      var file = transfer && transfer.files && transfer.files[0];
+      if (file) loadFile(file);
+    });
+
+    window.addEventListener('dragover', function (event) { event.preventDefault(); });
+    window.addEventListener('drop', function (event) { event.preventDefault(); });
+
+    document.addEventListener('click', function (event) {
+      if (!(event.target instanceof Element)) return;
+      var detailBtn = event.target.closest('[data-detail]');
+      if (detailBtn) {
+        openModal(detailBtn.getAttribute('data-detail'));
+        return;
+      }
+      var closeBtn = event.target.closest('[data-close]');
+      if (closeBtn) {
+        closeModal();
+        return;
+      }
+      var resetBtn = event.target.closest('[data-reset]');
+      if (resetBtn) {
+        resetView();
+      }
+    });
+
+    document.addEventListener('keydown', function (event) {
+      var modal = $('#modal');
+      if (modal.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeModal();
+        return;
+      }
+      if (event.key === 'Tab') {
+        var focusables = $$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', modal).filter(function (el) {
+          return !el.disabled && el.offsetParent !== null;
+        });
+        if (!focusables.length) {
+          event.preventDefault();
+          return;
+        }
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
+  bindEvents();
+  tryAutoLoad();
+})();
