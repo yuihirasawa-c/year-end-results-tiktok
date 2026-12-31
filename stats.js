@@ -49,8 +49,12 @@
     return t;
   }
 
+  function normalizeWordText(text) {
+    return cleanText(text).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+  }
+
   function countWords(text, target) {
-    var normalized = cleanText(text).toLowerCase().replace(/ё/g, 'е');
+    var normalized = normalizeWordText(text);
     var tokens = normalized.match(/\p{L}+/gu);
     if (!tokens) return 0;
     var counted = 0;
