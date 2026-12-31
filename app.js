@@ -84,8 +84,21 @@
     return first.toUpperCase();
   }
 
-  function avatarHTML(name, group, extraClass) {
-    return '<span class="avatar' + (extraClass ? ' ' + extraClass : '') + '" style="--hue:' + hashHue(name) + '" aria-hidden="true">' + esc(initialOf(name, group)) + '</span>';
+  function isAccountName(name, group) {
+    return !group && !!name && name !== 'Без имени';
+  }
+
+  function avatarInner(name, group, account) {
+    var html = esc(initialOf(name, group));
+    if (account && isAccountName(name, group)) {
+      var src = 'https://unavatar.io/tiktok/' + encodeURIComponent(String(name));
+      html += '<img class="avatar-img" src="' + esc(src) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">';
+    }
+    return html;
+  }
+
+  function avatarHTML(name, group, extraClass, account) {
+    return '<span class="avatar' + (extraClass ? ' ' + extraClass : '') + '" style="--hue:' + hashHue(name) + '" aria-hidden="true">' + avatarInner(name, group, account) + '</span>';
   }
 
   function ownUnit(count) {
@@ -145,7 +158,7 @@
     $('#hero-user-name').textContent = ownerLabel;
     var heroAvatar = $('#hero-avatar');
     heroAvatar.style.setProperty('--hue', hashHue(stats.owner || 'T'));
-    heroAvatar.textContent = initialOf(stats.owner || 'T', false);
+    heroAvatar.innerHTML = avatarInner(stats.owner || 'T', false, !!stats.owner);
 
     $('#hero-lead').innerHTML =
       'За год — <b>' + fmt(totals.ownMessages) + '</b> ' + ownUnit(totals.ownMessages) +
@@ -174,7 +187,7 @@
     var first = opts.rank === 1;
     return '<li class="rank-item' + (first ? ' is-first' : '') + '">' +
       '<span class="rank-num">' + String(opts.rank).padStart(2, '0') + '</span>' +
-      avatarHTML(opts.name, opts.group) +
+      avatarHTML(opts.name, opts.group, '', opts.account) +
       '<div class="rank-main">' +
         '<div class="rank-row">' +
           '<div class="rank-name">' + esc(opts.name) + (opts.group ? ' <span class="tag-group">групповой</span>' : '') + '</div>' +
@@ -200,6 +213,7 @@
         rank: index + 1,
         name: chat.name,
         group: chat.group,
+        account: isAccountName(chat.name, chat.group),
         value: chat.my,
         unit: ownUnit(chat.my),
         max: maxMy,
@@ -214,6 +228,7 @@
         rank: index + 1,
         name: chat.name,
         group: chat.group,
+        account: isAccountName(chat.name, chat.group),
         value: chat.total,
         unit: messageUnit(chat.total),
         max: maxTotal,
@@ -228,6 +243,7 @@
         rank: index + 1,
         name: chat.name,
         group: chat.group,
+        account: isAccountName(chat.name, chat.group),
         value: chat.other,
         unit: otherUnit(chat.other),
         max: maxOther,
@@ -242,6 +258,7 @@
         rank: index + 1,
         name: streak.name,
         group: false,
+        account: isAccountName(streak.name, false),
         value: streak.len,
         unit: daysUnit(streak.len) + ' подряд',
         max: maxStreak,
@@ -260,6 +277,7 @@
         rank: index + 1,
         name: fmtDate(day.date, 'long'),
         group: false,
+        account: false,
         value: day.count,
         unit: messageUnit(day.count),
         max: maxDay,
@@ -332,7 +350,7 @@
     var pct = opts.value > 0 && opts.max > 0 ? Math.max(2, clampPct(opts.value / opts.max * 100)) : 0;
     return '<div class="m-row">' +
       '<span class="m-rank">' + opts.rank + '</span>' +
-      avatarHTML(opts.name, opts.group, 'avatar-sm') +
+      avatarHTML(opts.name, opts.group, 'avatar-sm', opts.account) +
       '<div class="m-main">' +
         '<div class="m-name">' + esc(opts.name) + (opts.group ? ' <span class="tag-group">групповой</span>' : '') + '</div>' +
         '<div class="m-bar"><i style="--w:' + pct.toFixed(1) + '%"></i></div>' +
@@ -361,6 +379,7 @@
             rank: index + 1,
             name: chat.name,
             group: chat.group,
+            account: isAccountName(chat.name, chat.group),
             value: chat.my,
             unit: ownUnit(chat.my),
             max: myMax,
@@ -382,6 +401,7 @@
             rank: index + 1,
             name: chat.name,
             group: chat.group,
+            account: isAccountName(chat.name, chat.group),
             value: chat.total,
             unit: messageUnit(chat.total),
             max: totalMax,
@@ -403,6 +423,7 @@
             rank: index + 1,
             name: chat.name,
             group: chat.group,
+            account: isAccountName(chat.name, chat.group),
             value: chat.other,
             unit: otherUnit(chat.other),
             max: otherMax,
@@ -424,6 +445,7 @@
             rank: index + 1,
             name: streak.name,
             group: false,
+            account: isAccountName(streak.name, false),
             value: streak.len,
             unit: daysUnit(streak.len) + ' подряд',
             max: streakMax,
@@ -443,6 +465,7 @@
           rank: index + 1,
           name: item.word,
           group: false,
+          account: false,
           value: item.count,
           unit: plural(item.count, 'раз', 'раза', 'раз'),
           max: maxWord,
@@ -468,6 +491,7 @@
             rank: partIndex + 1,
             name: part.name,
             group: part.group,
+            account: isAccountName(part.name, part.group),
             value: part.count,
             unit: messageUnit(part.count),
             max: dayMax,
