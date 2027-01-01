@@ -35,6 +35,14 @@
     return Date.UTC(p[0], p[1] - 1, p[2]) / DAY_MS;
   }
 
+  function hourOf(value) {
+    if (typeof value !== 'string') return -1;
+    var match = value.match(/\b(\d{2}):\d{2}/);
+    if (!match) return -1;
+    var hour = Number(match[1]);
+    return hour >= 0 && hour < 24 ? hour : -1;
+  }
+
   function isPresent(value) {
     if (value === null || value === undefined) return false;
     var s = String(value).trim();
@@ -153,6 +161,7 @@
     var ownDayTotal = new Map();
     var dayBreakdown = new Map();
     var ownWords = new Map();
+    var ownHours = new Array(24).fill(0);
     var ownWordTotal = 0;
     var maxDay = '';
 
@@ -206,6 +215,8 @@
           chat.my++;
           chat.ownDay.set(day, (chat.ownDay.get(day) || 0) + 1);
           ownDayTotal.set(day, (ownDayTotal.get(day) || 0) + 1);
+          var hour = hourOf(m.Date);
+          if (hour >= 0) ownHours[hour]++;
           var breakdown = dayBreakdown.get(day);
           if (!breakdown) {
             breakdown = new Map();
@@ -289,6 +300,21 @@
           .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ru'); });
         return { date: day, count: pair[1], breakdown: parts };
       });
+
+    var calendarDays = {};
+    var maxCalendarDate = '';
+    var maxCalendarCount = 0;
+    ownDayTotal.forEach(function (count, day) {
+      calendarDays[day] = count;
+      if (count > maxCalendarCount || (count === maxCalendarCount && (!maxCalendarDate || day < maxCalendarDate))) {
+        maxCalendarCount = count;
+        maxCalendarDate = day;
+      }
+    });
+    var topHour = 0;
+    for (var h = 1; h < 24; h++) {
+      if (ownHours[h] > ownHours[topHour]) topHour = h;
+    }
 
     var myRankById = new Map();
     var totalRankById = new Map();
@@ -443,6 +469,12 @@
       streaksRanking: streaks,
       chatDetails: chatDetails,
       topDays: topDays,
+      rhythm: {
+        days: calendarDays,
+        maxDay: maxCalendarDate ? { date: maxCalendarDate, count: maxCalendarCount } : null,
+        hours: ownHours,
+        topHour: ownHours[topHour] ? { hour: topHour, count: ownHours[topHour] } : null
+      },
       favWord: favWord,
       favCommentWord: favCommentWord,
       comments: {

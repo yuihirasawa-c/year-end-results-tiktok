@@ -301,6 +301,89 @@
     setDetailButton('days', fmt(topDays.length) + ' ' + daysUnit(topDays.length));
   }
 
+  function heatLevel(count, max) {
+    if (!count) return 0;
+    if (max <= 1) return 4;
+    var ratio = count / max;
+    if (ratio > 0.6) return 4;
+    if (ratio > 0.3) return 3;
+    if (ratio > 0.12) return 2;
+    return 1;
+  }
+
+  function renderRhythm() {
+    var stats = state.stats;
+    var rhythm = stats.rhythm;
+    if (!rhythm) return;
+
+    var year = stats.year || TikTokStats.YEAR || 2026;
+    var start = Date.UTC(year, 0, 1);
+    var end = Date.UTC(year, 11, 31);
+    var firstDow = new Date(start).getUTCDay();
+    var offset = (firstDow + 6) % 7;
+    var cellCount = Math.ceil((offset + Math.floor((end - start) / 86400000) + 1) / 7) * 7;
+    var maxCount = rhythm.maxDay ? rhythm.maxDay.count : 0;
+
+    var cells = [];
+    for (var b = 0; b < offset; b++) {
+      cells.push('<i class="heat-cell is-blank" aria-hidden="true"></i>');
+    }
+    for (var time = start; time <= end; time += 86400000) {
+      var d = new Date(time);
+      var iso = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+      var count = rhythm.days[iso] || 0;
+      var label = fmtDate(iso, 'long') + ' — ' + (count ? fmt(count) + ' ' + messageUnit(count) : 'нет сообщений');
+      cells.push('<i class="heat-cell h' + heatLevel(count, maxCount) + '" title="' + esc(label) + '"></i>');
+    }
+    while (cells.length < cellCount) {
+      cells.push('<i class="heat-cell is-blank" aria-hidden="true"></i>');
+    }
+    $('#heat-grid').innerHTML = cells.join('');
+
+    var monthLabels = [];
+    var totalCells = Math.floor((end - start) / 86400000) + 1;
+    for (var m = 0; m < 12; m++) {
+      var monthStart = Math.round((Date.UTC(year, m, 1) - start) / 86400000);
+      var nextMonth = m === 11 ? totalCells : Math.round((Date.UTC(year, m + 1, 1) - start) / 86400000);
+      var weekStart = Math.floor((offset + monthStart) / 7);
+      var weekEnd = Math.floor((offset + nextMonth - 1) / 7);
+      var span = Math.max(1, weekEnd - weekStart + 1);
+      monthLabels.push('<span style="grid-column:' + (weekStart + 1) + ' / span ' + span + '">' + MONTHS_SHORT[m] + '</span>');
+    }
+    $('#heat-months').innerHTML = monthLabels.join('');
+
+    var activeDays = Object.keys(rhythm.days).length;
+    var summary = fmt(activeDays) + ' ' + plural(activeDays, 'день', 'дня', 'дней') + ' с сообщениями';
+    if (rhythm.maxDay) {
+      summary += ' · пик — ' + fmtDate(rhythm.maxDay.date, 'long') + ' (' + fmt(rhythm.maxDay.count) + ' ' + messageUnit(rhythm.maxDay.count) + ')';
+    }
+    $('#rhythm-summary').textContent = summary;
+
+    var topHour = rhythm.topHour;
+    if (topHour) {
+      var h = topHour.hour;
+      var next = (h + 1) % 24;
+      var range = String(h).padStart(2, '0') + ':00–' + String(next).padStart(2, '0') + ':00';
+      $('#rhythm-top-hour').textContent = range;
+      $('#rhythm-top-hour-sub').textContent = fmt(topHour.count) + ' ' + messageUnit(topHour.count) +
+        (stats.totals.ownMessages ? ' · ' + fmtPct(topHour.count / stats.totals.ownMessages * 100) + ' от всех твоих сообщений' : '');
+    } else {
+      $('#rhythm-top-hour').textContent = '—';
+      $('#rhythm-top-hour-sub').textContent = 'Сообщений за 2026 год пока нет';
+    }
+
+    var hours = rhythm.hours || [];
+    var maxHour = Math.max.apply(null, hours.concat([1]));
+    var hourBars = [];
+    for (var hh = 0; hh < 24; hh++) {
+      var c = hours[hh] || 0;
+      var height = c ? Math.max(3, Math.round(c / maxHour * 100)) : 0;
+      var tip = String(hh).padStart(2, '0') + ':00–' + String((hh + 1) % 24).padStart(2, '0') + ':00 — ' + (c ? fmt(c) + ' ' + messageUnit(c) : 'нет сообщений');
+      hourBars.push('<div class="hour-col' + (topHour && hh === topHour.hour ? ' is-top' : '') + '" title="' + esc(tip) + '"><i style="height:' + height + '%"></i></div>');
+    }
+    $('#hours-chart').innerHTML = hourBars.join('');
+  }
+
   function renderWord() {
     var wordStats = state.stats.favWord;
     var el = $('#word-own');
@@ -813,6 +896,7 @@
     state.stats = stats;
     renderHero();
     renderLists();
+    renderRhythm();
     renderWord();
     renderComments();
     $('#upload-view').hidden = true;
