@@ -2464,6 +2464,107 @@ code {
   letter-spacing: 0.04em;
 }
 
+/* ---------- Export modal ---------- */
+
+.export-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.export-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.export-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.export-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.export-option:hover {
+  border-color: rgba(37, 244, 238, 0.35);
+  background: rgba(255, 255, 255, 0.075);
+  transform: translateY(-1px);
+}
+
+.export-option:disabled {
+  opacity: 0.55;
+  cursor: wait;
+  transform: none;
+}
+
+.export-option-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(37, 244, 238, 0.16), rgba(254, 44, 85, 0.18));
+  color: var(--text);
+}
+
+.export-option-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.export-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.export-option-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.export-option-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.export-status {
+  min-height: 20px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.export-status:empty {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .export-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------- Footer ---------- */
 
 .footer {
@@ -3469,5 +3570,113 @@ code {
 
   .bar i {
     width: var(--w, 0%) !important;
+  }
+}
+
+
+/* ---------- Print / PDF ---------- */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 6mm;
+  }
+
+  html,
+  body {
+    background: #07070b !important;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  .upload-view,
+  .loading-view,
+  .modal,
+  .topbar,
+  .hero-orb,
+  .hero-ghost,
+  .scroll-cta,
+  .footer-actions,
+  .btn-details {
+    display: none !important;
+  }
+
+  .report {
+    display: block !important;
+  }
+
+  .wrapped {
+    max-width: none;
+    padding: 0;
+  }
+
+  .block {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .hero {
+    min-height: 0 !important;
+    padding: 22px 0 28px;
+    border-radius: 0;
+  }
+
+  .hero-inner {
+    padding: 0;
+  }
+
+  .chapter-head,
+  .chapter-alt {
+    padding-top: 26px;
+  }
+
+  .section,
+  .comments-section {
+    margin-bottom: 18px;
+  }
+
+  .record-card,
+  .ach-card,
+  .emoji-card,
+  .bcard,
+  .cd-stat,
+  .cd-list-block,
+  .record-full {
+    break-inside: avoid;
+  }
+
+  .heatmap {
+    overflow: visible;
+  }
+
+  .heat-grid {
+    grid-template-rows: repeat(7, 9px);
+    grid-auto-columns: 9px;
+    gap: 2px;
+  }
+
+  .heat-months {
+    grid-template-columns: repeat(53, 9px);
+    column-gap: 2px;
+    height: 13px;
+    font-size: 8px;
+  }
+
+  .heat-cell {
+    width: 9px;
+    height: 9px;
+  }
+
+  .footer {
+    margin-top: 10px;
+    padding: 16px 0 20px;
   }
 }

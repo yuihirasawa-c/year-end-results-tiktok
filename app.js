@@ -734,6 +734,107 @@
     return '<div class="m-empty">' + esc(NO_DATA_TEXT) + '</div>';
   }
 
+  function buildExportModal() {
+    var owner = state.stats && state.stats.owner ? '@' + state.stats.owner : 'аккаунт';
+    var html = '<div class="export-modal">' +
+      '<p class="export-lead">Сохрани отчёт целиком или распечатай его. PDF получается через окно печати браузера — выбери «Сохранить в PDF».</p>' +
+      '<div class="export-options">' +
+        '<button class="export-option" type="button" data-export-action="png">' +
+          '<span class="export-option-icon" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-4.5-4.5L7 21"/></svg>' +
+          '</span>' +
+          '<span class="export-option-copy"><span class="export-option-title">Скачать PNG</span><span class="export-option-sub">Длинный скриншот всего отчёта без внешних картинок</span></span>' +
+        '</button>' +
+        '<button class="export-option" type="button" data-export-action="print">' +
+          '<span class="export-option-icon" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 17h12v4H6z"/><path d="M17 13h.01"/></svg>' +
+          '</span>' +
+          '<span class="export-option-copy"><span class="export-option-title">Печать или PDF</span><span class="export-option-sub">Откроется окно печати браузера</span></span>' +
+        '</button>' +
+      '</div>' +
+      '<div class="export-status" id="export-status" role="status" aria-live="polite"></div>' +
+    '</div>';
+    return {
+      kicker: 'Экспорт отчёта',
+      title: 'Сохранить итоги',
+      subtitle: owner + ' · 2026 год',
+      html: html
+    };
+  }
+
+  function exportReportPrint() {
+    $$('.block').forEach(function (block) { block.classList.add('in'); });
+    closeModal();
+    window.print();
+  }
+
+  function exportReportPng() {
+    var status = $('#export-status');
+    var button = $('[data-export-action="png"]');
+    if (!window.html2canvas) {
+      if (status) status.textContent = 'Модуль экспорта не загрузился. Обнови страницу и попробуй снова.';
+      return;
+    }
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Готовлю PNG… Это может занять несколько секунд.';
+
+    var report = $('#report');
+    var previousScroll = window.scrollY;
+    $$('.block').forEach(function (block) { block.classList.add('in'); });
+    window.scrollTo(0, 0);
+
+    var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    var options = {
+      backgroundColor: '#07070b',
+      scale: 1,
+      useCORS: true,
+      allowTaint: false,
+      logging: false,
+      scrollX: 0,
+      scrollY: 0,
+      ignoreElements: function (el) { return el.tagName === 'IMG'; }
+    };
+
+    fontsReady
+      .then(function () {
+        return new Promise(function (resolve) {
+          requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+        });
+      })
+      .then(function () { return window.html2canvas(report, options); })
+      .then(function (canvas) {
+        return new Promise(function (resolve, reject) {
+          try {
+            canvas.toBlob(function (blob) {
+              if (blob) resolve(blob);
+              else reject(new Error('Пустой файл'));
+            }, 'image/png');
+          } catch (error) {
+            reject(error);
+          }
+        });
+      })
+      .then(function (blob) {
+        var owner = state.stats && state.stats.owner ? String(state.stats.owner).replace(/[^a-z0-9._-]+/gi, '') : '';
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'tiktok-itogi-2026' + (owner ? '-' + owner : '') + '.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+        if (status) status.textContent = 'PNG готов — файл скачан.';
+      })
+      .catch(function (error) {
+        if (status) status.textContent = 'Не удалось сделать PNG: ' + (error && error.message ? error.message : 'неизвестная ошибка');
+      })
+      .then(function () {
+        if (button) button.disabled = false;
+        window.scrollTo(0, previousScroll);
+      });
+  }
+
   function buildRecordModal(recordKey) {
     var stats = state.stats;
     var records = stats.records || [];
@@ -995,6 +1096,10 @@
 
   function buildModal(kind, previousKind) {
     var stats = state.stats;
+
+    if (kind === 'export') {
+      return buildExportModal();
+    }
 
     if (kind.indexOf('record:') === 0) {
       return buildRecordModal(kind.slice(7));
@@ -1482,6 +1587,18 @@
       var detailBtn = event.target.closest('[data-detail]');
       if (detailBtn) {
         openModal(detailBtn.getAttribute('data-detail'));
+        return;
+      }
+      var exportOpen = event.target.closest('[data-export-open]');
+      if (exportOpen) {
+        openModal('export');
+        return;
+      }
+      var exportAction = event.target.closest('[data-export-action]');
+      if (exportAction) {
+        var action = exportAction.getAttribute('data-export-action');
+        if (action === 'png') exportReportPng();
+        else if (action === 'print') exportReportPrint();
         return;
       }
       var contextBtn = event.target.closest('[data-context-load]');
