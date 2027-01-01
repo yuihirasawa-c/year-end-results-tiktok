@@ -19,7 +19,8 @@
     loadToken: 0,
     lastFocus: null,
     observer: null,
-    modalKind: null
+    modalKind: null,
+    recordContext: null
   };
 
   function $(selector, root) {
@@ -56,6 +57,27 @@
     if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '—';
     var months = style === 'long' ? MONTHS_GEN : MONTHS_SHORT;
     return parts[2] + ' ' + months[parts[1] - 1] + ' ' + parts[0];
+  }
+
+  function fmtDateTime(value, withSeconds) {
+    var text = String(value || '');
+    if (!text) return '—';
+    var day = fmtDate(text.slice(0, 10), 'long');
+    var time = text.slice(11, withSeconds ? 19 : 16);
+    return day === '—' ? '—' : day + (time ? ', ' + time : '');
+  }
+
+  function fmtShortDateTime(value) {
+    var text = String(value || '');
+    if (!text) return '—';
+    var day = fmtDate(text.slice(0, 10), 'short');
+    var time = text.slice(11, 16);
+    return day === '—' ? '—' : day + (time ? ', ' + time : '');
+  }
+
+  function truncateText(value, limit) {
+    var chars = Array.from(String(value === null || value === undefined ? '' : value).replace(/\s+/g, ' ').trim());
+    return chars.length > limit ? chars.slice(0, limit).join('') + '…' : chars.join('');
   }
 
   function fmtPct(value) {
@@ -394,6 +416,42 @@
     $('#hours-chart').innerHTML = hourBars.join('');
   }
 
+  function recordMeta(key) {
+    var meta = {
+      longestOwn: { title: 'Самое длинное твоё сообщение', unitOne: 'символ', unitFew: 'символа', unitMany: 'символов', unitText: 'символов' },
+      longestOther: { title: 'Самое длинное сообщение собеседника', unitOne: 'символ', unitFew: 'символа', unitMany: 'символов', unitText: 'символов' },
+      maxEmojiOwn: { title: 'Рекорд по эмодзи', unitOne: 'эмодзи', unitFew: 'эмодзи', unitMany: 'эмодзи', unitText: 'эмодзи' },
+      latest: { title: 'Самое позднее время суток', unitOne: 'время', unitFew: 'времени', unitMany: 'времени', unitText: 'время суток' }
+    };
+    return meta[key] || { title: 'Рекорд переписки', unitOne: 'раз', unitFew: 'раза', unitMany: 'раз', unitText: '' };
+  }
+
+  function renderRecords() {
+    var records = state.stats.records || [];
+    var grid = $('#records-grid');
+    if (!grid) return;
+    if (!records.length) {
+      grid.innerHTML = '<div class="record-empty">' + esc(NO_DATA_TEXT) + '</div>';
+      return;
+    }
+    grid.innerHTML = records.map(function (record, index) {
+      var meta = recordMeta(record.key);
+      var valueText = record.key === 'latest' ? String(record.value) : fmt(record.value);
+      var unitText = record.key === 'latest' ? 'время суток' : plural(record.value, meta.unitOne, meta.unitFew, meta.unitMany);
+      var valueHtml = '<span class="record-big">' + esc(valueText) + '</span> <small>' + esc(unitText) + '</small>';
+      return '<article class="record-card">' +
+        '<div class="record-card-head">' +
+          '<span class="record-label">' + esc(meta.title) + '</span>' +
+          '<span class="record-index">' + String(index + 1).padStart(2, '0') + '</span>' +
+        '</div>' +
+        '<div class="record-value">' + valueHtml + '</div>' +
+        '<p class="record-preview">' + esc(truncateText(record.message.content, 180)) + '</p>' +
+        '<div class="record-meta">' + esc(record.chatName) + ' · ' + esc(fmtDateTime(record.message.date)) + '</div>' +
+        '<button class="btn-details record-btn" type="button" data-detail="record:' + esc(record.key) + '">Подробнее <span class="btn-sub">текст и контекст</span>' + ARROW_RIGHT + '</button>' +
+      '</article>';
+    }).join('');
+  }
+
   function renderConversation() {
     var stats = state.stats;
     var conv = stats.conversation;
@@ -615,6 +673,147 @@
     return '<div class="m-empty">' + esc(NO_DATA_TEXT) + '</div>';
   }
 
+  function buildRecordModal(recordKey) {
+    var stats = state.stats;
+    var records = stats.records || [];
+    var record = null;
+    for (var i = 0; i < records.length; i++) {
+      if (records[i].key === recordKey) {
+        record = records[i];
+        break;
+      }
+    }
+    if (!record) return null;
+
+    var meta = recordMeta(record.key);
+    var messages = stats.recordMessages && stats.recordMessages[record.chatId] ? stats.recordMessages[record.chatId] : [];
+    state.recordContext = {
+      recordKey: record.key,
+      chatId: record.chatId,
+      recordIndex: record.message.index,
+      loadedBefore: 0,
+      loadedAfter: 0,
+      contextOpen: false
+    };
+
+    var sender = record.message.own ? 'Ты' : '@' + (record.message.from || '');
+    var valueDesc = record.key === 'latest'
+      ? 'отправлено в ' + record.value
+      : fmt(record.value) + ' ' + plural(record.value, meta.unitOne, meta.unitFew, meta.unitMany);
+    var html = '<div class="record-modal">' +
+      '<div class="record-full">' +
+        '<div class="record-full-head">' +
+          '<span class="record-full-sender">' + esc(sender) + '</span>' +
+          '<span class="record-full-date">' + esc(fmtDateTime(record.message.date, true)) + '</span>' +
+        '</div>' +
+        '<div class="record-full-text">' + esc(record.message.content) + '</div>' +
+        '<div class="record-full-foot">' + esc(record.chatName) + ' · ' + esc(meta.title) + ' · ' + esc(valueDesc) + '</div>' +
+      '</div>';
+    if (messages.length) {
+      html += '<div class="record-context">' +
+        '<div class="record-context-actions" id="record-context-actions">' +
+          '<button class="btn-details" type="button" data-context-load="open">Показать контекст <span class="btn-sub">±20 сообщений</span>' + ARROW_RIGHT + '</button>' +
+        '</div>' +
+        '<div class="record-context-list" id="record-context-list" hidden></div>' +
+      '</div>';
+    }
+    html += '</div>';
+
+    return {
+      kicker: 'Рекорды переписки',
+      title: meta.title,
+      subtitle: record.chatName + ' · ' + fmtDateTime(record.message.date),
+      html: html
+    };
+  }
+
+  function renderRecordContext() {
+    var ctx = state.recordContext;
+    if (!ctx) return;
+    var messages = (state.stats.recordMessages && state.stats.recordMessages[ctx.chatId]) || [];
+    var total = messages.length;
+    if (!total) return;
+    var recordIndex = Math.max(0, Math.min(total - 1, ctx.recordIndex));
+    var start = Math.max(0, recordIndex - ctx.loadedBefore);
+    var end = Math.min(total - 1, recordIndex + ctx.loadedAfter);
+
+    var actions = $('#record-context-actions');
+    if (actions) actions.hidden = true;
+    var list = $('#record-context-list');
+    if (!list) return;
+    list.hidden = false;
+
+    var html = '';
+    if (start > 0) {
+      var beforeCount = Math.min(20, start);
+      html += '<button class="ctx-more ctx-more-before" type="button" data-context-load="before">↑ Загрузить ещё ' +
+        fmt(beforeCount) + ' ' + plural(beforeCount, 'сообщение', 'сообщения', 'сообщений') + ' до</button>';
+    } else {
+      html += '<div class="ctx-edge">Начало переписки</div>';
+    }
+
+    for (var i = start; i <= end; i++) {
+      var msg = messages[i] || {};
+      var own = !!msg.own;
+      var isRecord = i === recordIndex;
+      var content = msg.content === null || msg.content === undefined ? '' : String(msg.content);
+      var sender = own ? 'Ты' : '@' + (msg.from || '');
+      var contentHtml;
+      if (isRecord && Array.from(content).length > 400) {
+        contentHtml = '<div class="ctx-record-note">★ Сообщение-рекордсмен · полный текст выше</div>' +
+          '<div class="ctx-text">' + esc(truncateText(content, 240)) + '</div>';
+      } else {
+        contentHtml = '<div class="ctx-text">' + esc(content || 'Без текста') + '</div>';
+      }
+      html += '<div class="ctx-msg ' + (own ? 'is-own' : 'is-other') + (isRecord ? ' is-record' : '') + '">' +
+        '<div class="ctx-msg-head">' +
+          '<span class="ctx-sender">' + esc(sender) + '</span>' +
+          '<span class="ctx-time">' + esc(fmtShortDateTime(msg.date)) + '</span>' +
+        '</div>' +
+        contentHtml +
+      '</div>';
+    }
+
+    if (end < total - 1) {
+      var afterCount = Math.min(20, total - 1 - end);
+      html += '<button class="ctx-more ctx-more-after" type="button" data-context-load="after">↓ Загрузить ещё ' +
+        fmt(afterCount) + ' ' + plural(afterCount, 'сообщение', 'сообщения', 'сообщений') + ' после</button>';
+    } else {
+      html += '<div class="ctx-edge">Конец переписки</div>';
+    }
+    list.innerHTML = html;
+  }
+
+  function loadRecordContext(direction) {
+    var ctx = state.recordContext;
+    if (!ctx) return;
+    var messages = (state.stats.recordMessages && state.stats.recordMessages[ctx.chatId]) || [];
+    var total = messages.length;
+    if (!total) return;
+    if (direction === 'open') {
+      var recordIndex = Math.max(0, Math.min(total - 1, ctx.recordIndex));
+      ctx.recordIndex = recordIndex;
+      ctx.contextOpen = true;
+      ctx.loadedBefore = Math.min(20, recordIndex);
+      ctx.loadedAfter = Math.min(20, total - 1 - recordIndex);
+      renderRecordContext();
+      return;
+    }
+
+    var modalBody = $('#modal-body');
+    var oldHeight = modalBody ? modalBody.scrollHeight : 0;
+    var oldTop = modalBody ? modalBody.scrollTop : 0;
+    if (direction === 'before') {
+      ctx.loadedBefore = Math.min(ctx.recordIndex, ctx.loadedBefore + 20);
+    } else if (direction === 'after') {
+      ctx.loadedAfter = Math.min(total - 1 - ctx.recordIndex, ctx.loadedAfter + 20);
+    }
+    renderRecordContext();
+    if (direction === 'before' && modalBody) {
+      modalBody.scrollTop = oldTop + (modalBody.scrollHeight - oldHeight);
+    }
+  }
+
   function buildPersonModal(chatId, previousKind) {
     var stats = state.stats;
     var chat = stats.chatDetails ? stats.chatDetails[chatId] : null;
@@ -735,6 +934,10 @@
 
   function buildModal(kind, previousKind) {
     var stats = state.stats;
+
+    if (kind.indexOf('record:') === 0) {
+      return buildRecordModal(kind.slice(7));
+    }
 
     if (kind.indexOf('person:') === 0) {
       return buildPersonModal(kind.slice(7), previousKind);
@@ -935,6 +1138,8 @@
     $('#modal-subtitle').textContent = content.subtitle;
     $('#modal-body').innerHTML = content.html;
     $('#modal-body').scrollTop = 0;
+    var modalPanel = $('.modal-panel', modal);
+    if (modalPanel) modalPanel.classList.toggle('is-record', kind.indexOf('record:') === 0);
     modal.hidden = false;
     document.body.classList.add('modal-open');
     $('#modal-close').focus();
@@ -946,6 +1151,7 @@
     modal.hidden = true;
     document.body.classList.remove('modal-open');
     state.modalKind = null;
+    state.recordContext = null;
     if (state.lastFocus && typeof state.lastFocus.focus === 'function') {
       state.lastFocus.focus();
     }
@@ -1083,6 +1289,7 @@
     renderHero();
     renderLists();
     renderRhythm();
+    renderRecords();
     renderConversation();
     renderWord();
     renderComments();
@@ -1213,6 +1420,11 @@
       var detailBtn = event.target.closest('[data-detail]');
       if (detailBtn) {
         openModal(detailBtn.getAttribute('data-detail'));
+        return;
+      }
+      var contextBtn = event.target.closest('[data-context-load]');
+      if (contextBtn) {
+        loadRecordContext(contextBtn.getAttribute('data-context-load'));
         return;
       }
       var chatHit = event.target.closest('[data-chat-id]');

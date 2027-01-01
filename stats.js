@@ -227,6 +227,7 @@
     var replyOwnCount = 0;
     var replyOtherMs = 0;
     var replyOtherCount = 0;
+    var recordState = {};
 
     function processChat(key, arr, group) {
       if (!Array.isArray(arr)) return;
@@ -257,7 +258,8 @@
         otherWords: new Map(),
         combinedWords: new Map(),
         firstDay: '',
-        lastDay: ''
+        lastDay: '',
+        messages: []
       };
       chats.push(chat);
       chatById.set(id, chat);
@@ -266,19 +268,25 @@
       for (var i = 0; i < arr.length; i++) {
         var m = arr[i];
         if (!m || typeof m !== 'object') continue;
+        var timestamp = parseTimestamp(m.Date);
+        var validTimestamp = !isNaN(timestamp) && timestamp >= Date.UTC(2000, 0, 1);
+        var from = String(m.From === null || m.From === undefined ? '' : m.From);
+        var own = from === owner;
+        var raw = typeof m.Content === 'string' ? m.Content : '';
+        var stored = null;
+        if (validTimestamp) {
+          stored = { date: String(m.Date), from: from, own: own, content: raw, time: timestamp };
+          chat.messages.push(stored);
+        }
         var day = dateOnly(m.Date);
         if (!day) continue;
         if (day > maxDay) maxDay = day;
         if (!chat.firstDay || day < chat.firstDay) chat.firstDay = day;
         if (!chat.lastDay || day > chat.lastDay) chat.lastDay = day;
-        var own = String(m.From === null || m.From === undefined ? '' : m.From) === owner;
         chat.total++;
         chat.days.add(day);
         chat.dayTotal.set(day, (chat.dayTotal.get(day) || 0) + 1);
-        if (!group) {
-          var timestamp = parseTimestamp(m.Date);
-          if (!isNaN(timestamp)) timed.push({ time: timestamp, own: own });
-        }
+        if (!group && stored) timed.push({ time: timestamp, own: own });
         if (own) {
           chat.my++;
           chat.ownDay.set(day, (chat.ownDay.get(day) || 0) + 1);
@@ -292,7 +300,6 @@
           }
           breakdown.set(id, (breakdown.get(id) || 0) + 1);
 
-          var raw = typeof m.Content === 'string' ? m.Content : '';
           addEmojis(raw, ownEmojis);
           var gifMatches = raw.match(TENOR_RE);
           if (gifMatches) {
@@ -312,13 +319,51 @@
         } else {
           chat.other++;
           chat.otherDay.set(day, (chat.otherDay.get(day) || 0) + 1);
-          var otherRaw = typeof m.Content === 'string' ? m.Content : '';
-          var otherTrimmed = otherRaw.trim();
+          var otherTrimmed = raw.trim();
           if (otherTrimmed && !otherTrimmed.startsWith('http') && !otherTrimmed.startsWith('{') && !otherTrimmed.startsWith('<')) {
-            var otherWordsList = extractWords(otherRaw);
+            var otherWordsList = extractWords(raw);
             addWords(otherWordsList, chat.otherWords);
             addWords(otherWordsList, chat.combinedWords);
           }
+        }
+
+        if (stored) {
+          var recordTrimmed = raw.trim();
+          var textLike = recordTrimmed && !recordTrimmed.startsWith('http') && !recordTrimmed.startsWith('{') && !recordTrimmed.startsWith('<');
+          if (textLike) {
+            var recordLength = Array.from(recordTrimmed).length;
+            if (own) {
+              if (!recordState.longestOwn || recordLength > recordState.longestOwn.value) {
+                recordState.longestOwn = { key: 'longestOwn', value: recordLength, chat: chat, message: stored };
+              }
+            } else if (!recordState.longestOther || recordLength > recordState.longestOther.value) {
+              recordState.longestOther = { key: 'longestOther', value: recordLength, chat: chat, message: stored };
+            }
+          }
+          if (own) {
+            var recordEmojis = raw.match(EMOJI_RE);
+            var recordEmojiCount = recordEmojis ? recordEmojis.length : 0;
+            if (recordEmojiCount > 0 && (!recordState.maxEmojiOwn || recordEmojiCount > recordState.maxEmojiOwn.value)) {
+              recordState.maxEmojiOwn = { key: 'maxEmojiOwn', value: recordEmojiCount, chat: chat, message: stored };
+            }
+          }
+          var timePart = String(m.Date).slice(11, 19);
+          if (/^\d{2}:\d{2}:\d{2}$/.test(timePart) && (!recordState.latest || timePart > recordState.latest.sortValue)) {
+            recordState.latest = {
+              key: 'latest',
+              value: timePart.slice(0, 5),
+              sortValue: timePart,
+              chat: chat,
+              message: stored
+            };
+          }
+        }
+      }
+
+      if (chat.messages.length) {
+        chat.messages.sort(function (a, b) { return a.time - b.time; });
+        for (var mi = 0; mi < chat.messages.length; mi++) {
+          chat.messages[mi].index = mi;
         }
       }
 
@@ -347,6 +392,34 @@
 
     dmEntries.forEach(function (entry) { processChat(entry[0], entry[1], false); });
     gcEntries.forEach(function (entry) { processChat(entry[0], entry[1], true); });
+
+    var records = [];
+    var recordMessages = {};
+    ['longestOwn', 'longestOther', 'maxEmojiOwn', 'latest'].forEach(function (key) {
+      var record = recordState[key];
+      if (!record || !record.message || record.message.index === undefined) return;
+      var recordChat = record.chat;
+      var recordMessage = record.message;
+      records.push({
+        key: key,
+        value: record.value,
+        chatId: recordChat.id,
+        chatName: recordChat.name,
+        group: recordChat.group,
+        message: {
+          index: recordMessage.index,
+          date: recordMessage.date,
+          from: recordMessage.from,
+          own: recordMessage.own,
+          content: recordMessage.content
+        }
+      });
+      if (!recordMessages[recordChat.id]) {
+        recordMessages[recordChat.id] = recordChat.messages.map(function (msg) {
+          return { date: msg.date, from: msg.from, own: msg.own, content: msg.content };
+        });
+      }
+    });
 
     var activeChats = chats.filter(function (c) { return c.total > 0; });
 
@@ -685,6 +758,8 @@
           }
         }
       },
+      records: records,
+      recordMessages: recordMessages,
       rhythm: {
         days: calendarDays,
         maxDay: maxCalendarDate ? { date: maxCalendarDate, count: maxCalendarCount } : null,
