@@ -247,6 +247,17 @@
       .map(function (pair) { return { word: pair[0], count: pair[1] }; });
   }
 
+  function recordCandidateBetter(key, a, b) {
+    if (key === 'latest') {
+      if (a.sortValue !== b.sortValue) return a.sortValue > b.sortValue;
+      if (a.message.date !== b.message.date) return a.message.date > b.message.date;
+      return a.chat.name < b.chat.name;
+    }
+    if (a.value !== b.value) return a.value > b.value;
+    if (a.message.date !== b.message.date) return a.message.date < b.message.date;
+    return a.chat.name < b.chat.name;
+  }
+
   function computeStreak(daysSet, maxDay) {
     if (!daysSet || !daysSet.size) return null;
     var days = Array.from(daysSet).sort();
@@ -333,7 +344,21 @@
     var replyOwnCount = 0;
     var replyOtherMs = 0;
     var replyOtherCount = 0;
-    var recordState = {};
+    var recordCandidates = {};
+
+    function addRecordCandidate(key, candidate) {
+      var list = recordCandidates[key] || (recordCandidates[key] = []);
+      var pos = list.length;
+      for (var i = 0; i < list.length; i++) {
+        if (recordCandidateBetter(key, candidate, list[i])) {
+          pos = i;
+          break;
+        }
+      }
+      if (pos >= 5) return;
+      list.splice(pos, 0, candidate);
+      if (list.length > 5) list.length = 5;
+    }
 
     function processChat(key, arr, group) {
       if (!Array.isArray(arr)) return;
@@ -461,29 +486,27 @@
           if (textLike) {
             var recordLength = Array.from(recordTrimmed).length;
             if (own) {
-              if (!recordState.longestOwn || recordLength > recordState.longestOwn.value) {
-                recordState.longestOwn = { key: 'longestOwn', value: recordLength, chat: chat, message: stored };
-              }
-            } else if (!recordState.longestOther || recordLength > recordState.longestOther.value) {
-              recordState.longestOther = { key: 'longestOther', value: recordLength, chat: chat, message: stored };
+              addRecordCandidate('longestOwn', { key: 'longestOwn', value: recordLength, chat: chat, message: stored });
+            } else {
+              addRecordCandidate('longestOther', { key: 'longestOther', value: recordLength, chat: chat, message: stored });
             }
           }
           if (own) {
             var recordEmojis = raw.match(EMOJI_RE);
             var recordEmojiCount = recordEmojis ? recordEmojis.length : 0;
-            if (recordEmojiCount > 0 && (!recordState.maxEmojiOwn || recordEmojiCount > recordState.maxEmojiOwn.value)) {
-              recordState.maxEmojiOwn = { key: 'maxEmojiOwn', value: recordEmojiCount, chat: chat, message: stored };
+            if (recordEmojiCount > 0) {
+              addRecordCandidate('maxEmojiOwn', { key: 'maxEmojiOwn', value: recordEmojiCount, chat: chat, message: stored });
             }
           }
           var timePart = String(m.Date).slice(11, 19);
-          if (/^\d{2}:\d{2}:\d{2}$/.test(timePart) && (!recordState.latest || timePart > recordState.latest.sortValue)) {
-            recordState.latest = {
+          if (/^\d{2}:\d{2}:\d{2}$/.test(timePart)) {
+            addRecordCandidate('latest', {
               key: 'latest',
               value: timePart.slice(0, 5),
               sortValue: timePart,
               chat: chat,
               message: stored
-            };
+            });
           }
         }
       }
@@ -522,31 +545,48 @@
     gcEntries.forEach(function (entry) { processChat(entry[0], entry[1], true); });
 
     var records = [];
+    var recordsTop = {};
     var recordMessages = {};
     ['longestOwn', 'longestOther', 'maxEmojiOwn', 'latest'].forEach(function (key) {
-      var record = recordState[key];
-      if (!record || !record.message || record.message.index === undefined) return;
-      var recordChat = record.chat;
-      var recordMessage = record.message;
+      var candidates = recordCandidates[key] || [];
+      var top = [];
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var candidate = candidates[ci];
+        if (!candidate || !candidate.message || candidate.message.index === undefined) continue;
+        var candidateChat = candidate.chat;
+        var candidateMessage = candidate.message;
+        top.push({
+          key: key,
+          rank: top.length + 1,
+          value: candidate.value,
+          chatId: candidateChat.id,
+          chatName: candidateChat.name,
+          group: candidateChat.group,
+          message: {
+            index: candidateMessage.index,
+            date: candidateMessage.date,
+            from: candidateMessage.from,
+            own: candidateMessage.own,
+            content: candidateMessage.content
+          }
+        });
+        if (!recordMessages[candidateChat.id]) {
+          recordMessages[candidateChat.id] = candidateChat.messages.map(function (msg) {
+            return { date: msg.date, from: msg.from, own: msg.own, content: msg.content };
+          });
+        }
+      }
+      if (!top.length) return;
+      recordsTop[key] = top;
+      var best = top[0];
       records.push({
         key: key,
-        value: record.value,
-        chatId: recordChat.id,
-        chatName: recordChat.name,
-        group: recordChat.group,
-        message: {
-          index: recordMessage.index,
-          date: recordMessage.date,
-          from: recordMessage.from,
-          own: recordMessage.own,
-          content: recordMessage.content
-        }
+        value: best.value,
+        chatId: best.chatId,
+        chatName: best.chatName,
+        group: best.group,
+        message: best.message
       });
-      if (!recordMessages[recordChat.id]) {
-        recordMessages[recordChat.id] = recordChat.messages.map(function (msg) {
-          return { date: msg.date, from: msg.from, own: msg.own, content: msg.content };
-        });
-      }
     });
 
     var activeChats = chats.filter(function (c) { return c.total > 0; });
@@ -929,6 +969,7 @@
         }
       },
       records: records,
+      recordsTop: recordsTop,
       recordMessages: recordMessages,
       achievements: achievements,
       greetings: {

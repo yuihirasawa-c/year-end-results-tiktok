@@ -445,7 +445,7 @@
         '<div class="record-value">' + valueHtml + '</div>' +
         '<p class="record-preview">' + esc(truncateText(record.message.content, 180)) + '</p>' +
         '<div class="record-meta">' + esc(record.chatName) + ' · ' + esc(fmtDateTime(record.message.date)) + '</div>' +
-        '<button class="btn-details record-btn" type="button" data-detail="record:' + esc(record.key) + '">Подробнее <span class="btn-sub">текст и контекст</span>' + ARROW_RIGHT + '</button>' +
+        '<button class="btn-details record-btn" type="button" data-detail="record:' + esc(record.key) + '">Подробнее <span class="btn-sub">топ-5 и контекст</span>' + ARROW_RIGHT + '</button>' +
       '</article>';
     }).join('');
   }
@@ -843,22 +843,44 @@
       });
   }
 
-  function buildRecordModal(recordKey) {
+  function buildRecordTopModal(recordKey) {
     var stats = state.stats;
-    var records = stats.records || [];
-    var record = null;
-    for (var i = 0; i < records.length; i++) {
-      if (records[i].key === recordKey) {
-        record = records[i];
-        break;
-      }
-    }
+    var items = stats.recordsTop && stats.recordsTop[recordKey] ? stats.recordsTop[recordKey] : [];
+    if (!items.length) return null;
+    var meta = recordMeta(recordKey);
+    var html = '<div class="record-top-list">' + items.map(function (record, index) {
+      var valueText = recordKey === 'latest' ? String(record.value) : fmt(record.value);
+      var unitText = recordKey === 'latest'
+        ? 'время суток'
+        : plural(record.value, meta.unitOne, meta.unitFew, meta.unitMany);
+      return '<article class="record-top-item">' +
+        '<div class="record-top-head">' +
+          '<span class="record-top-rank">' + String(index + 1).padStart(2, '0') + '</span>' +
+          '<span class="record-top-meta">' + esc(record.chatName) + ' · ' + esc(fmtDateTime(record.message.date)) + '</span>' +
+        '</div>' +
+        '<div class="record-top-value"><span class="record-big">' + esc(valueText) + '</span> <small>' + esc(unitText) + '</small></div>' +
+        '<p class="record-top-preview">' + esc(truncateText(record.message.content, 260)) + '</p>' +
+        '<button class="btn-details record-btn" type="button" data-detail="record:' + esc(recordKey) + ':' + index + '">Подробнее <span class="btn-sub">полный текст и контекст</span>' + ARROW_RIGHT + '</button>' +
+      '</article>';
+    }).join('') + '</div>';
+    return {
+      kicker: 'Рекорды переписки',
+      title: meta.title,
+      subtitle: 'Топ-5 · выбери сообщение, чтобы открыть полный текст и контекст',
+      html: html
+    };
+  }
+
+  function buildRecordDetailModal(recordKey, index) {
+    var stats = state.stats;
+    var items = stats.recordsTop && stats.recordsTop[recordKey] ? stats.recordsTop[recordKey] : [];
+    var record = items[index];
     if (!record) return null;
 
-    var meta = recordMeta(record.key);
+    var meta = recordMeta(recordKey);
     var messages = stats.recordMessages && stats.recordMessages[record.chatId] ? stats.recordMessages[record.chatId] : [];
     state.recordContext = {
-      recordKey: record.key,
+      recordKey: recordKey,
       chatId: record.chatId,
       recordIndex: record.message.index,
       loadedBefore: 0,
@@ -867,18 +889,19 @@
     };
 
     var sender = record.message.own ? 'Ты' : '@' + (record.message.from || '');
-    var valueDesc = record.key === 'latest'
+    var valueDesc = recordKey === 'latest'
       ? 'отправлено в ' + record.value
       : fmt(record.value) + ' ' + plural(record.value, meta.unitOne, meta.unitFew, meta.unitMany);
-    var html = '<div class="record-modal">' +
-      '<div class="record-full">' +
-        '<div class="record-full-head">' +
-          '<span class="record-full-sender">' + esc(sender) + '</span>' +
-          '<span class="record-full-date">' + esc(fmtDateTime(record.message.date, true)) + '</span>' +
-        '</div>' +
-        '<div class="record-full-text">' + esc(record.message.content) + '</div>' +
-        '<div class="record-full-foot">' + esc(record.chatName) + ' · ' + esc(meta.title) + ' · ' + esc(valueDesc) + '</div>' +
-      '</div>';
+    var html = '<button class="m-back" type="button" data-detail="record:' + esc(recordKey) + '">← К топ-5</button>' +
+      '<div class="record-modal">' +
+        '<div class="record-full">' +
+          '<div class="record-full-head">' +
+            '<span class="record-full-sender">' + esc(sender) + '</span>' +
+            '<span class="record-full-date">' + esc(fmtDateTime(record.message.date, true)) + '</span>' +
+          '</div>' +
+          '<div class="record-full-text">' + esc(record.message.content) + '</div>' +
+          '<div class="record-full-foot">' + esc(record.chatName) + ' · ' + esc(meta.title) + ' · ' + esc(valueDesc) + '</div>' +
+        '</div>';
     if (messages.length) {
       html += '<div class="record-context">' +
         '<div class="record-context-actions" id="record-context-actions">' +
@@ -890,9 +913,9 @@
     html += '</div>';
 
     return {
-      kicker: 'Рекорды переписки',
+      kicker: 'Рекорды переписки · Топ-5',
       title: meta.title,
-      subtitle: record.chatName + ' · ' + fmtDateTime(record.message.date),
+      subtitle: '#' + (index + 1) + ' · ' + record.chatName + ' · ' + fmtDateTime(record.message.date),
       html: html
     };
   }
@@ -1110,7 +1133,11 @@
     }
 
     if (kind.indexOf('record:') === 0) {
-      return buildRecordModal(kind.slice(7));
+      var recordParts = kind.slice(7).split(':');
+      if (recordParts.length > 1) {
+        return buildRecordDetailModal(recordParts[0], Number(recordParts[1]));
+      }
+      return buildRecordTopModal(recordParts[0]);
     }
 
     if (kind.indexOf('person:') === 0) {
