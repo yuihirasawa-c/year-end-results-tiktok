@@ -452,6 +452,67 @@
     }).join('');
   }
 
+  var ACH_ICONS = {
+    trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c3.5 0 6-2.5 6-6 0-3-2-5-3-8-1 2-2 3-3 3 0-4-1-7-4-9 0 4-2 6-2 10 0 4 2.5 10 6 10Z"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 20a5 5 0 0 1 6-4.5"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1Z"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8M8 15h5"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20"/><path d="M8 7h8M8 11h6"/></svg>',
+    smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>',
+    sticker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8"/><path d="M12 4a8 8 0 0 1 8 8h-5a3 3 0 0 1-3-3V4Z"/><path d="M9 14.5h.01M14.5 14.5h.01"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>',
+    crown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 4 4 5-7 5 7 4-4-2 12H5L3 7Z"/><path d="M5 19h14"/></svg>'
+  };
+
+  function achievementIcon(key) {
+    var iconsByKey = {
+      messages: 'trophy',
+      days: 'calendar',
+      streak: 'flame',
+      chats: 'users',
+      topChat: 'heart',
+      comments: 'comment',
+      words: 'book',
+      emoji: 'smile',
+      stickers: 'sticker',
+      peak: 'bolt',
+      night: 'moon',
+      legend: 'crown'
+    };
+    return ACH_ICONS[iconsByKey[key] || 'trophy'] || ACH_ICONS.trophy;
+  }
+
+  function renderAchievements() {
+    var items = state.stats.achievements || [];
+    var grid = $('#achievements-grid');
+    if (!grid) return;
+    var unlocked = items.filter(function (item) { return item.unlocked; }).length;
+    var summary = $('#achievements-summary');
+    if (summary) {
+      summary.textContent = items.length
+        ? 'Открыто ' + fmt(unlocked) + ' из ' + fmt(items.length) + ' ' + plural(items.length, 'бейджа', 'бейджей', 'бейджей') + '. Закрытые показывают, сколько осталось до цели.'
+        : 'Достижений пока нет';
+    }
+    grid.innerHTML = items.map(function (item) {
+      var progress = Math.max(0, Math.min(100, Number(item.progress) || 0));
+      var extra = item.extra ? (item.key === 'topChat' ? 'Чат: ' + item.extra : item.extra) : '';
+      return '<article class="ach-card' + (item.unlocked ? ' is-unlocked' : ' is-locked') + '">' +
+        '<div class="ach-top">' +
+          '<span class="ach-mark">' + achievementIcon(item.key) + '</span>' +
+          '<span class="ach-status">' + (item.unlocked ? 'Открыт' : 'Закрыт') + '</span>' +
+        '</div>' +
+        '<div class="ach-title">' + esc(item.title) + '</div>' +
+        '<div class="ach-desc">' + esc(item.desc) + '</div>' +
+        (extra ? '<div class="ach-extra">' + esc(extra) + '</div>' : '') +
+        '<div class="ach-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(progress) + '" aria-label="Прогресс бейджа ' + esc(item.title) + '"><i style="width:' + progress.toFixed(1) + '%"></i></div>' +
+        '<div class="ach-meta"><span>' + fmt(item.value) + ' / ' + fmt(item.target) + '</span><span>' + fmtPct(progress) + '</span></div>' +
+      '</article>';
+    }).join('');
+  }
+
   function renderConversation() {
     var stats = state.stats;
     var conv = stats.conversation;
@@ -1290,6 +1351,7 @@
     renderLists();
     renderRhythm();
     renderRecords();
+    renderAchievements();
     renderConversation();
     renderWord();
     renderComments();

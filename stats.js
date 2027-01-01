@@ -722,6 +722,38 @@
       totalAll += c.total;
     });
 
+    var nightMessages = 0;
+    for (var nightHour = 0; nightHour < 6; nightHour++) nightMessages += ownHours[nightHour];
+    var ownEmojiTotal = sumEmojiCounts(ownEmojis);
+    var topChatEntry = byMy.length ? byMy[0] : null;
+    var topStreakLength = streaks.length ? streaks[0].len : 0;
+    function makeAchievement(key, title, desc, value, target, extra) {
+      return {
+        key: key,
+        title: title,
+        desc: desc,
+        value: value,
+        target: target,
+        progress: target > 0 ? Math.min(100, value / target * 100) : 0,
+        unlocked: value >= target,
+        extra: extra || ''
+      };
+    }
+    var achievements = [
+      makeAchievement('messages', 'Тысячник', 'Отправить 10 000 сообщений', totalOwn, 10000),
+      makeAchievement('days', 'Почти каждый день', 'Переписываться 300 дней в году', ownDayTotal.size, 300),
+      makeAchievement('streak', 'Неразлучные', 'Серия переписки 100 дней подряд', topStreakLength, 100),
+      makeAchievement('chats', 'Широкий круг', 'Активные переписки в 100 чатах', activeChats.length, 100),
+      makeAchievement('topChat', 'Главный собеседник', '10 000 сообщений в одном чате', topChatEntry ? topChatEntry.my : 0, 10000, topChatEntry ? topChatEntry.name : ''),
+      makeAchievement('comments', 'Комментатор', 'Оставить 1 000 комментариев', commentsCount, 1000),
+      makeAchievement('words', 'Словарный запас', '50 000 слов в сообщениях', ownWordTotal, 50000),
+      makeAchievement('emoji', 'Эмодзи-мастер', '1 000 эмодзи в сообщениях', ownEmojiTotal, 1000),
+      makeAchievement('stickers', 'Коллекционер', '500 стикеров в комментариях', stickerCount, 500),
+      makeAchievement('peak', 'Суперпик', '1 000 сообщений за один день', maxCalendarCount, 1000),
+      makeAchievement('night', 'Полуночник', '3 000 сообщений с 00:00 до 06:00', nightMessages, 3000),
+      makeAchievement('legend', 'Легенда года', '100 000 твоих сообщений', totalOwn, 100000)
+    ];
+
     return {
       year: YEAR,
       owner: owner,
@@ -760,6 +792,7 @@
       },
       records: records,
       recordMessages: recordMessages,
+      achievements: achievements,
       rhythm: {
         days: calendarDays,
         maxDay: maxCalendarDate ? { date: maxCalendarDate, count: maxCalendarCount } : null,
