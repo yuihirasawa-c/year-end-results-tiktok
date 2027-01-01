@@ -184,7 +184,14 @@
     }
     var direct = url.match(/\/im-resource-tiktok\/([^\s?]+)/i);
     if (direct) return 'modern:' + direct[1].toLowerCase();
+    var pathHash = url.match(/\/([a-f0-9]{16,})(?:~|\.|\/|$)/i);
+    if (pathHash) return 'modern:' + pathHash[1].toLowerCase();
     return 'modern:' + url;
+  }
+
+  function isTikTokStickerUrl(url) {
+    if (!/tiktokcdn|tiktokd\.net/i.test(url)) return false;
+    return /sticker|im-resource-tiktok|photo-comment-full/i.test(url);
   }
 
   function extractMessageMedia(text) {
@@ -214,7 +221,7 @@
       for (var u = 0; u < anyUrls.length; u++) {
         var anyUrl = anyUrls[u].replace(/[.,;]+$/, '');
         if (/\/decrypt\/image\?/i.test(anyUrl) || /media\.tenor\.com/i.test(anyUrl)) continue;
-        if (/tiktokcdn[^/]*\/(?:obj\/im-resource-tiktok|.*sticker)/i.test(anyUrl)) {
+        if (isTikTokStickerUrl(anyUrl)) {
           push(modernImageKey(anyUrl), anyUrl, 'modern');
         }
       }
