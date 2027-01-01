@@ -638,6 +638,37 @@
       '</div>';
     }
 
+    function compareWordsBlock(title, items, shared) {
+      return '<div class="p-word-group">' +
+        '<div class="p-section-title">' + esc(title) + '</div>' +
+        '<div class="p-words">' + items.map(function (item) {
+          if (shared) {
+            return '<span class="p-word p-word-shared">' + esc(item.word) + ' <b>' + fmt(item.my) + ' / ' + fmt(item.other) + '</b></span>';
+          }
+          return '<span class="p-word">' + esc(item.word) + ' <b>' + fmt(item.count) + '</b></span>';
+        }).join('') + '</div>' +
+      '</div>';
+    }
+
+    var compare = chat.wordCompare || {};
+    var compareHtml = '';
+    if (compare.myTotal || compare.otherTotal) {
+      compareHtml = '<div class="p-compare">' +
+        '<div class="p-section-title">Сравнение словарей</div>' +
+        '<div class="p-compare-grid">' +
+          '<div class="p-compare-stat p-compare-main"><b>' + fmtPct(compare.similarity) + '</b><span>совпадение словаря</span></div>' +
+          '<div class="p-compare-stat"><b>' + fmt(compare.shared) + '</b><span>общих ' + plural(compare.shared, 'слово', 'слова', 'слов') + '</span></div>' +
+          '<div class="p-compare-stat"><b>' + fmt(compare.onlyMy) + '</b><span>только твоих</span></div>' +
+          '<div class="p-compare-stat"><b>' + fmt(compare.onlyOther) + '</b><span>только ' + (chat.group ? 'других' : 'его') + '</span></div>' +
+        '</div>' +
+        '<div class="p-compare-note">Доля общих уникальных слов от всего словаря пары: ' +
+          fmt(compare.myTotal) + ' твоих слов · ' + fmt(compare.otherTotal) + ' ' + (chat.group ? 'слов других' : 'слов собеседника') + '.</div>' +
+        (compare.topShared && compare.topShared.length ? compareWordsBlock(chat.group ? 'Общие слова (ты / другие)' : 'Общие слова (ты / он)', compare.topShared, true) : '') +
+        (compare.topOnlyMy && compare.topOnlyMy.length ? compareWordsBlock('Только твои слова', compare.topOnlyMy, false) : '') +
+        (compare.topOnlyOther && compare.topOnlyOther.length ? compareWordsBlock(chat.group ? 'Только слова других' : 'Только его слова', compare.topOnlyOther, false) : '') +
+      '</div>';
+    }
+
     var wordStats = chat.words || {};
     var wordsHtml = wordsBlock('Твои частые слова', wordStats.my) +
       wordsBlock(chat.group ? 'Частые слова других участников' : 'Его частые слова', wordStats.other) +
@@ -647,7 +678,7 @@
       kicker: chat.group ? 'Групповой чат' : 'Статистика с собеседником',
       title: chat.name,
       subtitle: chat.group ? 'Групповой чат · 2026 год' : 'Личный чат · 2026 год',
-      html: backHtml + headHtml + statsHtml + splitHtml + factsHtml + wordsHtml
+      html: backHtml + headHtml + statsHtml + splitHtml + factsHtml + compareHtml + wordsHtml
     };
   }
 

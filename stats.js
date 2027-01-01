@@ -434,6 +434,41 @@
           topDayTotal = count;
         }
       });
+      var myWordMap = chat.ownWords || new Map();
+      var otherWordMap = chat.otherWords || new Map();
+      var sharedWords = [];
+      var onlyMyWords = [];
+      var onlyOtherWords = [];
+      myWordMap.forEach(function (count, word) {
+        if (otherWordMap.has(word)) {
+          var otherCount = otherWordMap.get(word);
+          sharedWords.push({ word: word, my: count, other: otherCount, count: count + otherCount });
+        } else {
+          onlyMyWords.push({ word: word, count: count });
+        }
+      });
+      otherWordMap.forEach(function (count, word) {
+        if (!myWordMap.has(word)) onlyOtherWords.push({ word: word, count: count });
+      });
+      function sortWordItems(items, valueKey) {
+        return items.sort(function (a, b) {
+          return b[valueKey] - a[valueKey] || a.word.localeCompare(b.word, 'ru');
+        });
+      }
+      var sharedCount = sharedWords.length;
+      var unionCount = myWordMap.size + otherWordMap.size - sharedCount;
+      var wordCompare = {
+        myTotal: myWordMap.size,
+        otherTotal: otherWordMap.size,
+        shared: sharedCount,
+        onlyMy: myWordMap.size - sharedCount,
+        onlyOther: otherWordMap.size - sharedCount,
+        similarity: unionCount ? sharedCount / unionCount * 100 : 0,
+        topShared: sortWordItems(sharedWords, 'count').slice(0, 5),
+        topOnlyMy: sortWordItems(onlyMyWords, 'count').slice(0, 5),
+        topOnlyOther: sortWordItems(onlyOtherWords, 'count').slice(0, 5)
+      };
+
       chatDetails[chat.id] = {
         id: chat.id,
         name: chat.name,
@@ -462,6 +497,7 @@
           other: topWords(chat.otherWords, 5),
           combined: topWords(chat.combinedWords, 5)
         },
+        wordCompare: wordCompare,
         ranks: {
           my: myRankById.get(chat.id) || 0,
           total: totalRankById.get(chat.id) || 0,

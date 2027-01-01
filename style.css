@@ -2328,6 +2328,74 @@ code {
   font-weight: 700;
 }
 
+/* ---------- Word dictionary comparison ---------- */
+
+.p-compare {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.p-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.p-compare-stat {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.p-compare-stat b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(18px, 2.3vw, 24px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.p-compare-stat span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.p-compare-main b {
+  background: linear-gradient(110deg, var(--cyan), var(--pink));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.p-compare-note {
+  margin: 9px 0 14px;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.p-word-shared {
+  border-color: rgba(37, 244, 238, 0.25);
+  background: rgba(37, 244, 238, 0.06);
+}
+
+.p-compare + .p-word-group {
+  margin-top: 18px;
+}
+
+@media (max-width: 720px) {
+  .p-compare-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 720px) {
   .p-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
