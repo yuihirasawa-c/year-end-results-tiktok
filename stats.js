@@ -46,6 +46,13 @@
     return hour >= 0 && hour < 24 ? hour : -1;
   }
 
+  function parseTimestamp(value) {
+    if (typeof value !== 'string') return NaN;
+    var match = value.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    if (!match) return NaN;
+    return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]));
+  }
+
   function isPresent(value) {
     if (value === null || value === undefined) return false;
     var s = String(value).trim();
@@ -213,6 +220,13 @@
     var ownHours = new Array(24).fill(0);
     var ownWordTotal = 0;
     var maxDay = '';
+    var PAUSE_MS = 6 * 60 * 60 * 1000;
+    var startersOwn = 0;
+    var startersOther = 0;
+    var replyOwnMs = 0;
+    var replyOwnCount = 0;
+    var replyOtherMs = 0;
+    var replyOtherCount = 0;
 
     function processChat(key, arr, group) {
       if (!Array.isArray(arr)) return;
@@ -247,6 +261,7 @@
       };
       chats.push(chat);
       chatById.set(id, chat);
+      var timed = [];
 
       for (var i = 0; i < arr.length; i++) {
         var m = arr[i];
@@ -260,6 +275,10 @@
         chat.total++;
         chat.days.add(day);
         chat.dayTotal.set(day, (chat.dayTotal.get(day) || 0) + 1);
+        if (!group) {
+          var timestamp = parseTimestamp(m.Date);
+          if (!isNaN(timestamp)) timed.push({ time: timestamp, own: own });
+        }
         if (own) {
           chat.my++;
           chat.ownDay.set(day, (chat.ownDay.get(day) || 0) + 1);
@@ -300,6 +319,28 @@
             addWords(otherWordsList, chat.otherWords);
             addWords(otherWordsList, chat.combinedWords);
           }
+        }
+      }
+
+      if (!group && timed.length) {
+        timed.sort(function (a, b) { return a.time - b.time; });
+        var prev = null;
+        for (var t = 0; t < timed.length; t++) {
+          var item = timed[t];
+          if (!prev || item.time - prev.time > PAUSE_MS) {
+            if (item.own) startersOwn++;
+            else startersOther++;
+          } else if (item.own !== prev.own) {
+            var gap = item.time - prev.time;
+            if (item.own) {
+              replyOwnMs += gap;
+              replyOwnCount++;
+            } else {
+              replyOtherMs += gap;
+              replyOtherCount++;
+            }
+          }
+          prev = item;
         }
       }
     }
@@ -534,6 +575,25 @@
       streaksRanking: streaks,
       chatDetails: chatDetails,
       topDays: topDays,
+      conversation: {
+        pauseHours: 6,
+        starters: {
+          own: startersOwn,
+          other: startersOther,
+          total: startersOwn + startersOther,
+          ownShare: startersOwn + startersOther ? startersOwn / (startersOwn + startersOther) * 100 : 0
+        },
+        replies: {
+          own: {
+            count: replyOwnCount,
+            avgSeconds: replyOwnCount ? replyOwnMs / 1000 / replyOwnCount : null
+          },
+          other: {
+            count: replyOtherCount,
+            avgSeconds: replyOtherCount ? replyOtherMs / 1000 / replyOtherCount : null
+          }
+        }
+      },
       rhythm: {
         days: calendarDays,
         maxDay: maxCalendarDate ? { date: maxCalendarDate, count: maxCalendarCount } : null,

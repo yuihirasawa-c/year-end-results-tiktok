@@ -69,6 +69,16 @@
     return Math.max(0, Math.min(100, Math.round(n * 10) / 10));
   }
 
+  function fmtDuration(seconds) {
+    if (seconds === null || seconds === undefined || !isFinite(seconds)) return '—';
+    var total = Math.round(Number(seconds));
+    if (total < 60) return total + ' с';
+    var minutes = total / 60;
+    if (minutes < 60) return (minutes >= 10 ? Math.round(minutes) : minutes.toFixed(1).replace('.', ',')) + ' мин';
+    var hours = minutes / 60;
+    return (hours >= 10 ? Math.round(hours) : hours.toFixed(1).replace('.', ',')) + ' ч';
+  }
+
   function hashHue(str) {
     var text = String(str || '');
     var hash = 0;
@@ -382,6 +392,41 @@
       hourBars.push('<div class="hour-col' + (topHour && hh === topHour.hour ? ' is-top' : '') + '" title="' + esc(tip) + '"><i style="height:' + height + '%"></i></div>');
     }
     $('#hours-chart').innerHTML = hourBars.join('');
+  }
+
+  function renderConversation() {
+    var stats = state.stats;
+    var conv = stats.conversation;
+    if (!conv) return;
+    var starters = conv.starters || {};
+    var total = starters.total || 0;
+
+    if (total) {
+      var share = Number(starters.ownShare) || 0;
+      $('#starter-big').textContent = fmtPct(share);
+      $('#starter-sub').textContent = 'Ты — ' + fmt(starters.own) + ' ' + plural(starters.own, 'раз', 'раза', 'раз') +
+        ' · собеседник — ' + fmt(starters.other) + ' ' + plural(starters.other, 'раз', 'раза', 'раз') +
+        ' · всего ' + fmt(total) + ' ' + plural(total, 'разговор', 'разговора', 'разговоров');
+      $('#starter-split-head').innerHTML = '<span>Ты — ' + fmtPct(share) + '</span><span>Собеседник — ' + fmtPct(100 - share) + '</span>';
+      $('#starter-split-bar').innerHTML = '<i style="width:' + clampPct(share) + '%"></i>';
+    } else {
+      $('#starter-big').textContent = '—';
+      $('#starter-sub').textContent = 'В личных чатах пока нет сообщений';
+      $('#starter-split-head').innerHTML = '';
+      $('#starter-split-bar').innerHTML = '';
+    }
+
+    var replies = conv.replies || {};
+    function replyItem(label, data) {
+      var count = data && data.count ? data.count : 0;
+      var avg = data ? data.avgSeconds : null;
+      return '<div class="reply-item">' +
+        '<div class="reply-label">' + esc(label) + '</div>' +
+        '<div class="reply-val">' + fmtDuration(avg) + '</div>' +
+        '<div class="reply-sub">' + (count ? fmt(count) + ' ' + plural(count, 'ответ', 'ответа', 'ответов') : 'пока нет ответов') + '</div>' +
+      '</div>';
+    }
+    $('#reply-grid').innerHTML = replyItem('Ты отвечаешь', replies.own) + replyItem('Собеседник отвечает', replies.other);
   }
 
   function renderWord() {
@@ -956,6 +1001,7 @@
     renderHero();
     renderLists();
     renderRhythm();
+    renderConversation();
     renderWord();
     renderComments();
     renderEmojis();
