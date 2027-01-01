@@ -959,34 +959,69 @@ code {
 }
 
 .heatmap {
-  overflow-x: auto;
   padding-bottom: 4px;
 }
 
-.heat-months {
+.month-calendar-grid {
   display: grid;
-  grid-template-columns: repeat(53, 11px);
-  column-gap: 3px;
-  width: max-content;
-  height: 15px;
-  margin-bottom: 6px;
-  color: var(--dim);
-  font-size: 10px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.month-cal {
+  min-width: 0;
+  padding: 9px 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.month-cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.month-cal-name {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.month-cal-count {
+  color: var(--muted);
+  font-size: 9px;
   font-weight: 700;
-}
-
-.heat-months span {
+  line-height: 1.2;
   white-space: nowrap;
-  overflow: visible;
 }
 
-.heat-grid {
+.month-cal-weekdays,
+.month-cal-grid {
   display: grid;
-  grid-template-rows: repeat(7, 11px);
-  grid-auto-flow: column;
-  grid-auto-columns: 11px;
-  gap: 3px;
-  width: max-content;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.month-cal-weekdays {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.month-cal-grid .heat-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  border-radius: 2.5px;
 }
 
 .heat-cell {
@@ -995,6 +1030,11 @@ code {
   height: 11px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.06);
+}
+
+.month-cal-grid .heat-cell:hover {
+  outline: 1px solid rgba(255, 255, 255, 0.75);
+  outline-offset: 1px;
 }
 
 .heat-cell.is-blank {
@@ -1083,6 +1123,24 @@ code {
   color: var(--dim);
   font-size: 10.5px;
   font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .month-calendar-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .month-calendar-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .month-calendar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 980px) {
@@ -3653,26 +3711,26 @@ code {
     break-inside: avoid;
   }
 
-  .heatmap {
-    overflow: visible;
+  .month-cal {
+    break-inside: avoid;
+    padding: 7px;
   }
 
-  .heat-grid {
-    grid-template-rows: repeat(7, 9px);
-    grid-auto-columns: 9px;
-    gap: 2px;
+  .month-calendar-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 7px;
   }
 
-  .heat-months {
-    grid-template-columns: repeat(53, 9px);
-    column-gap: 2px;
-    height: 13px;
+  .month-cal-weekdays {
+    font-size: 7px;
+  }
+
+  .month-cal-name {
+    font-size: 10px;
+  }
+
+  .month-cal-count {
     font-size: 8px;
-  }
-
-  .heat-cell {
-    width: 9px;
-    height: 9px;
   }
 
   .footer {
