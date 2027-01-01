@@ -14,6 +14,9 @@
     'the to and of in is it you that for on with this be have are not but was or as at by from your my me i he she we they them his her its an if so do does did just like can will would there what which who when how all no yes get got im ur u r dont doesnt cant wont about into over after before more most some any very too also than then now here www http https com tiktok lol ok okay image camera share url sign key decrypt orig'
   ).split(/\s+/));
 
+  var EMOJI_RE = /(?:\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic})(?:\uFE0F|\u200D\p{Extended_Pictographic})*[\u{1F3FB}-\u{1F3FF}]?)/gu;
+  var TENOR_RE = /https?:\/\/media\.tenor\.com\/[^\s\]\)]+/gi;
+
   function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
@@ -72,6 +75,50 @@
       words.push(word);
     }
     return words;
+  }
+
+  function addEmojis(text, target) {
+    var matches = String(text === null || text === undefined ? '' : text).match(EMOJI_RE);
+    if (!matches) return 0;
+    for (var i = 0; i < matches.length; i++) {
+      var raw = matches[i];
+      var key = raw.replace(/\uFE0F/g, '');
+      var entry = target.get(key);
+      if (entry) {
+        entry.count++;
+        if (raw.indexOf('\uFE0F') >= 0) entry.glyph = raw;
+      } else {
+        target.set(key, { glyph: raw, count: 1 });
+      }
+    }
+    return matches.length;
+  }
+
+  function sumEmojiCounts(map) {
+    var total = 0;
+    map.forEach(function (entry) { total += entry.count; });
+    return total;
+  }
+
+  function topEmojis(map, limit) {
+    return Array.from(map.entries())
+      .map(function (entry) { return entry[1]; })
+      .sort(function (a, b) { return b.count - a.count || a.glyph.localeCompare(b.glyph); })
+      .slice(0, limit)
+      .map(function (entry) { return { emoji: entry.glyph, count: entry.count }; });
+  }
+
+  function topPairs(map, limit) {
+    return Array.from(map.entries())
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); })
+      .slice(0, limit)
+      .map(function (pair) { return { url: pair[0], count: pair[1] }; });
+  }
+
+  function sumCounts(map) {
+    var total = 0;
+    map.forEach(function (count) { total += count; });
+    return total;
   }
 
   function addWords(words, target) {
@@ -161,6 +208,8 @@
     var ownDayTotal = new Map();
     var dayBreakdown = new Map();
     var ownWords = new Map();
+    var ownEmojis = new Map();
+    var ownGifs = new Map();
     var ownHours = new Array(24).fill(0);
     var ownWordTotal = 0;
     var maxDay = '';
@@ -225,6 +274,14 @@
           breakdown.set(id, (breakdown.get(id) || 0) + 1);
 
           var raw = typeof m.Content === 'string' ? m.Content : '';
+          addEmojis(raw, ownEmojis);
+          var gifMatches = raw.match(TENOR_RE);
+          if (gifMatches) {
+            for (var g = 0; g < gifMatches.length; g++) {
+              var gifUrl = gifMatches[g];
+              ownGifs.set(gifUrl, (ownGifs.get(gifUrl) || 0) + 1);
+            }
+          }
           var trimmed = raw.trim();
           if (trimmed && !trimmed.startsWith('http') && !trimmed.startsWith('{') && !trimmed.startsWith('<')) {
             var words = extractWords(raw);
@@ -385,6 +442,8 @@
 
     var commentDays = new Map();
     var commentWords = new Map();
+    var commentEmojis = new Map();
+    var stickerCounts = new Map();
     var commentRecords = [];
     var commentWordTotal = 0;
     var commentsCount = 0;
@@ -398,11 +457,17 @@
       if (!day) continue;
       commentsCount++;
       if (isPresent(c.photo !== undefined ? c.photo : c.Photo)) photoCount++;
-      if (isPresent(c.sticker !== undefined ? c.sticker : c.Sticker)) stickerCount++;
+      var stickerVal = c.sticker !== undefined ? c.sticker : c.Sticker;
+      if (isPresent(stickerVal)) {
+        stickerCount++;
+        var stickerUrl = String(stickerVal);
+        stickerCounts.set(stickerUrl, (stickerCounts.get(stickerUrl) || 0) + 1);
+      }
       commentDays.set(day, (commentDays.get(day) || 0) + 1);
 
       var text = c.comment !== undefined ? c.comment : c.Comment;
       if (typeof text === 'string' && text.trim()) {
+        addEmojis(text, commentEmojis);
         var words = extractWords(text);
         commentWordTotal += words.length;
         if (words.length) {
@@ -477,6 +542,26 @@
       },
       favWord: favWord,
       favCommentWord: favCommentWord,
+      emojis: {
+        own: {
+          total: sumEmojiCounts(ownEmojis),
+          top: topEmojis(ownEmojis, 10)
+        },
+        comments: {
+          total: sumEmojiCounts(commentEmojis),
+          top: topEmojis(commentEmojis, 10)
+        }
+      },
+      stickers: {
+        total: stickerCount,
+        unique: stickerCounts.size,
+        top: topPairs(stickerCounts, 5)
+      },
+      gifs: {
+        total: sumCounts(ownGifs),
+        unique: ownGifs.size,
+        top: topPairs(ownGifs, 5)
+      },
       comments: {
         total: commentsCount,
         photo: photoCount,

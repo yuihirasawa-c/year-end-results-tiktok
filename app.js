@@ -436,6 +436,65 @@
     }
   }
 
+  function emojiCard(title, data, emptyText) {
+    var top = data.top || [];
+    if (!top.length) {
+      return '<article class="emoji-card">' +
+        '<div class="emoji-card-title">' + esc(title) + '</div>' +
+        '<div class="emoji-empty">' + esc(emptyText) + '</div>' +
+      '</article>';
+    }
+    var first = top[0];
+    return '<article class="emoji-card">' +
+      '<div class="emoji-card-title">' + esc(title) + '</div>' +
+      '<div class="emoji-top">' +
+        '<span class="emoji-glyph">' + esc(first.emoji) + '</span>' +
+        '<div>' +
+          '<div class="emoji-top-count">' + fmt(first.count) + ' ' + plural(first.count, 'раз', 'раза', 'раз') + '</div>' +
+          '<div class="emoji-card-sub">' + fmt(data.total || 0) + ' ' + plural(data.total || 0, 'эмодзи', 'эмодзи', 'эмодзи') + ' всего</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="emoji-chips">' + top.map(function (item) {
+        return '<span class="emoji-chip"><span class="emoji-chip-glyph">' + esc(item.emoji) + '</span><b>' + fmt(item.count) + '</b></span>';
+      }).join('') + '</div>' +
+    '</article>';
+  }
+
+  function mediaCard(title, data, unitOne, unitFew, unitMany, emptyText) {
+    var top = data.top || [];
+    if (!top.length) {
+      return '<article class="emoji-card">' +
+        '<div class="emoji-card-title">' + esc(title) + '</div>' +
+        '<div class="emoji-empty">' + esc(emptyText) + '</div>' +
+      '</article>';
+    }
+    return '<article class="emoji-card">' +
+      '<div class="emoji-card-title">' + esc(title) + '</div>' +
+      '<div class="emoji-card-sub">' + fmt(data.total || 0) + ' ' + plural(data.total || 0, unitOne, unitFew, unitMany) +
+        ' · ' + fmt(data.unique || 0) + ' ' + plural(data.unique || 0, 'уникальный', 'уникальных', 'уникальных') + '</div>' +
+      '<div class="media-list">' + top.map(function (item) {
+        return '<div class="media-item">' +
+          '<span class="media-thumb"><span class="media-fallback" aria-hidden="true">✦</span>' +
+            '<img src="' + esc(item.url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">' +
+          '</span>' +
+          '<span class="media-count">' + fmt(item.count) + '×</span>' +
+        '</div>';
+      }).join('') + '</div>' +
+    '</article>';
+  }
+
+  function renderEmojis() {
+    var stats = state.stats;
+    var emojis = stats.emojis || { own: {}, comments: {} };
+    var stickers = stats.stickers || { total: 0, unique: 0, top: [] };
+    var gifs = stats.gifs || { total: 0, unique: 0, top: [] };
+    $('#emoji-grid').innerHTML =
+      emojiCard('Эмодзи в твоих сообщениях', emojis.own, 'В сообщениях пока нет эмодзи') +
+      emojiCard('Эмодзи в комментариях', emojis.comments, 'В комментариях пока нет эмодзи') +
+      mediaCard('Любимые стикеры в комментариях', stickers, 'стикер', 'стикера', 'стикеров', 'Стикеров пока нет') +
+      mediaCard('Гифки в твоих сообщениях', gifs, 'гифка', 'гифки', 'гифок', 'Гифок пока нет');
+  }
+
   /* ---------- Modal ---------- */
 
   function mRow(opts) {
@@ -899,6 +958,7 @@
     renderRhythm();
     renderWord();
     renderComments();
+    renderEmojis();
     $('#upload-view').hidden = true;
     hideLoading();
     $('#report').hidden = false;
