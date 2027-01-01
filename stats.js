@@ -526,6 +526,12 @@
     var commentsCount = 0;
     var photoCount = 0;
     var stickerCount = 0;
+    var commentTextCount = 0;
+    var commentCharTotal = 0;
+    var commentRawWordsTotal = 0;
+    var longestComment = null;
+    var commentAuthors = new Map();
+    var commentVideos = new Map();
 
     for (var i = 0; i < commentsList.length; i++) {
       var c = commentsList[i];
@@ -542,8 +548,39 @@
       }
       commentDays.set(day, (commentDays.get(day) || 0) + 1);
 
+      var postUrl = c.originalPostUrl !== undefined ? c.originalPostUrl : c['original post link'];
+      if (typeof postUrl === 'string') {
+        var postMatch = postUrl.match(/@([^/]+)\/video\/(\d+)/);
+        if (postMatch) {
+          var postAuthor = postMatch[1];
+          var postVideoId = postMatch[2];
+          commentAuthors.set(postAuthor, (commentAuthors.get(postAuthor) || 0) + 1);
+          var videoEntry = commentVideos.get(postVideoId);
+          if (videoEntry) {
+            videoEntry.count++;
+          } else {
+            commentVideos.set(postVideoId, {
+              author: postAuthor,
+              videoId: postVideoId,
+              url: 'https://www.tiktok.com/@' + postAuthor + '/video/' + postVideoId,
+              count: 1
+            });
+          }
+        }
+      }
+
       var text = c.comment !== undefined ? c.comment : c.Comment;
       if (typeof text === 'string' && text.trim()) {
+        var trimmedComment = text.trim();
+        if (trimmedComment.toUpperCase() !== 'N/A') {
+          var commentLength = Array.from(trimmedComment).length;
+          commentTextCount++;
+          commentCharTotal += commentLength;
+          commentRawWordsTotal += trimmedComment.split(/\s+/).filter(function (part) { return part.length > 0; }).length;
+          if (!longestComment || commentLength > longestComment.length) {
+            longestComment = { date: day, text: trimmedComment, length: commentLength };
+          }
+        }
         addEmojis(text, commentEmojis);
         var words = extractWords(text);
         commentWordTotal += words.length;
@@ -583,6 +620,24 @@
       total: commentWordTotal,
       share: commentWordTotal ? (commentWordTop.count / commentWordTotal) * 100 : 0,
       top: commentWordTopList
+    };
+
+    var topCommentAuthors = Array.from(commentAuthors.entries())
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); })
+      .slice(0, 5)
+      .map(function (pair) { return { author: pair[0], count: pair[1] }; });
+    var topCommentVideos = Array.from(commentVideos.values())
+      .sort(function (a, b) { return b.count - a.count || a.url.localeCompare(b.url); })
+      .slice(0, 5);
+    var commentDetails = {
+      textCount: commentTextCount,
+      avgLength: commentTextCount ? commentCharTotal / commentTextCount : 0,
+      avgWords: commentTextCount ? commentRawWordsTotal / commentTextCount : 0,
+      longest: longestComment,
+      authorCount: commentAuthors.size,
+      videoCount: commentVideos.size,
+      topAuthors: topCommentAuthors,
+      topVideos: topCommentVideos
     };
 
     var totalOwn = 0;
@@ -658,6 +713,7 @@
         unique: ownGifs.size,
         top: topPairs(ownGifs, 5)
       },
+      commentDetails: commentDetails,
       comments: {
         total: commentsCount,
         photo: photoCount,

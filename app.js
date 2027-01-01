@@ -429,6 +429,57 @@
     $('#reply-grid').innerHTML = replyItem('Ты отвечаешь', replies.own) + replyItem('Собеседник отвечает', replies.other);
   }
 
+  function renderCommentDetails() {
+    var details = state.stats.commentDetails;
+    if (!details) return;
+    var textCount = details.textCount || 0;
+
+    if (textCount) {
+      $('#comment-avg-length').textContent = Number(details.avgLength).toFixed(1).replace('.', ',');
+      $('#comment-avg-sub').textContent = 'в среднем ' + Number(details.avgWords).toFixed(1).replace('.', ',') + ' слова · ' +
+        fmt(textCount) + ' ' + plural(textCount, 'текстовый комментарий', 'текстовых комментария', 'текстовых комментариев');
+    } else {
+      $('#comment-avg-length').textContent = '—';
+      $('#comment-avg-sub').textContent = 'Текстовых комментариев пока нет';
+    }
+
+    var longest = details.longest;
+    if (longest) {
+      $('#comment-longest-length').textContent = fmt(longest.length);
+      $('#comment-longest-sub').textContent = fmtDate(longest.date, 'long') + ' · ' +
+        fmt(longest.length) + ' ' + plural(longest.length, 'символ', 'символа', 'символов');
+      var chars = Array.from(longest.text);
+      $('#comment-longest-text').textContent = chars.length > 240 ? chars.slice(0, 240).join('') + '…' : longest.text;
+    } else {
+      $('#comment-longest-length').textContent = '—';
+      $('#comment-longest-sub').textContent = 'Пока нет текстовых комментариев';
+      $('#comment-longest-text').textContent = '';
+    }
+
+    $('#comment-authors-sub').textContent = fmt(details.authorCount) + ' ' +
+      plural(details.authorCount, 'автор', 'автора', 'авторов') + ' · ' +
+      fmt(details.videoCount) + ' ' + plural(details.videoCount, 'видео', 'видео', 'видео');
+
+    function rowList(items, isVideo) {
+      if (!items || !items.length) return '';
+      return items.map(function (item, index) {
+        var primary = '@' + item.author;
+        var secondary = isVideo ? 'видео ' + item.videoId : 'автор видео';
+        var href = isVideo ? item.url : 'https://www.tiktok.com/@' + item.author;
+        return '<a class="cd-row" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="cd-rank">' + String(index + 1).padStart(2, '0') + '</span>' +
+          '<span class="cd-main"><span class="cd-name">' + esc(primary) + '</span><span class="cd-meta">' + esc(secondary) + '</span></span>' +
+          '<span class="cd-count">' + fmt(item.count) + '</span>' +
+        '</a>';
+      }).join('');
+    }
+
+    $('#comment-authors').innerHTML = rowList(details.topAuthors, false) ||
+      '<div class="cd-empty">Нет данных об авторах видео</div>';
+    $('#comment-videos').innerHTML = rowList(details.topVideos, true) ||
+      '<div class="cd-empty">Нет данных о видео</div>';
+  }
+
   function renderWord() {
     var wordStats = state.stats.favWord;
     var el = $('#word-own');
@@ -1036,6 +1087,7 @@
     renderWord();
     renderComments();
     renderEmojis();
+    renderCommentDetails();
     $('#upload-view').hidden = true;
     hideLoading();
     $('#report').hidden = false;
