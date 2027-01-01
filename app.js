@@ -700,16 +700,22 @@
     '</article>';
   }
 
+  function renderChatMedia() {
+    var stats = state.stats;
+    var emojis = stats.emojis || { own: {} };
+    var chatStickers = stats.chatStickers || { total: 0, unique: 0, top: [] };
+    $('#chat-media-grid').innerHTML =
+      emojiCard('Эмодзи в твоих сообщениях', emojis.own, 'В сообщениях пока нет эмодзи') +
+      mediaCard('Стикеры и гифки в личных чатах', chatStickers, 'стикер', 'стикера', 'стикеров', 'Стикеров пока нет');
+  }
+
   function renderEmojis() {
     var stats = state.stats;
-    var emojis = stats.emojis || { own: {}, comments: {} };
+    var emojis = stats.emojis || { comments: {} };
     var stickers = stats.stickers || { total: 0, unique: 0, top: [] };
-    var gifs = stats.gifs || { total: 0, unique: 0, top: [] };
     $('#emoji-grid').innerHTML =
-      emojiCard('Эмодзи в твоих сообщениях', emojis.own, 'В сообщениях пока нет эмодзи') +
       emojiCard('Эмодзи в комментариях', emojis.comments, 'В комментариях пока нет эмодзи') +
-      mediaCard('Любимые стикеры в комментариях', stickers, 'стикер', 'стикера', 'стикеров', 'Стикеров пока нет') +
-      mediaCard('Гифки в твоих сообщениях', gifs, 'гифка', 'гифки', 'гифок', 'Гифок пока нет');
+      mediaCard('Любимые стикеры в комментариях', stickers, 'стикер', 'стикера', 'стикеров', 'Стикеров пока нет');
   }
 
   /* ---------- Modal ---------- */
@@ -1462,6 +1468,7 @@
     renderConversation();
     renderWord();
     renderComments();
+    renderChatMedia();
     renderEmojis();
     renderCommentDetails();
     $('#upload-view').hidden = true;
