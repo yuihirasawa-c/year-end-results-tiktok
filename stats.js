@@ -71,6 +71,49 @@
     return cleanText(text).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
   }
 
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    var m = a.length;
+    var n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    var prev = new Array(n + 1);
+    var curr = new Array(n + 1);
+    for (var j = 0; j <= n; j++) prev[j] = j;
+    for (var i = 1; i <= m; i++) {
+      curr[0] = i;
+      for (var k = 1; k <= n; k++) {
+        var cost = a[i - 1] === b[k - 1] ? 0 : 1;
+        curr[k] = Math.min(prev[k] + 1, curr[k - 1] + 1, prev[k - 1] + cost);
+      }
+      var tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[n];
+  }
+
+  function hasFuzzyWord(text, target) {
+    var normalized = String(text === null || text === undefined ? '' : text).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+    var tokens = normalized.match(/\p{L}+/gu);
+    if (!tokens) return false;
+    var maxDistance = target.length >= 8 ? 2 : 1;
+    for (var i = 0; i < tokens.length; i++) {
+      var token = tokens[i];
+      if (token === target) return true;
+      if (Math.abs(token.length - target.length) > maxDistance) continue;
+      if (token.charAt(0) !== target.charAt(0)) continue;
+      if (levenshtein(token, target) <= maxDistance) return true;
+    }
+    return false;
+  }
+
+  function addDays(day, delta) {
+    var p = day.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + delta));
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  }
+
   function extractWords(text) {
     var normalized = normalizeWordText(text);
     var tokens = normalized.match(/\p{L}+/gu);
@@ -218,6 +261,8 @@
     var ownEmojis = new Map();
     var ownGifs = new Map();
     var ownHours = new Array(24).fill(0);
+    var goodnightDays = new Set();
+    var goodmorningDays = new Set();
     var ownWordTotal = 0;
     var maxDay = '';
     var PAUSE_MS = 6 * 60 * 60 * 1000;
@@ -293,6 +338,17 @@
           ownDayTotal.set(day, (ownDayTotal.get(day) || 0) + 1);
           var hour = hourOf(m.Date);
           if (hour >= 0) ownHours[hour]++;
+          if (hasFuzzyWord(raw, 'спокойной')) {
+            var nightDay = day;
+            if (hour >= 0 && hour < 6) {
+              var previousDay = addDays(day, -1);
+              nightDay = previousDay < String(YEAR) + '-01-01' ? day : previousDay;
+            }
+            goodnightDays.add(nightDay);
+          }
+          if (hasFuzzyWord(raw, 'доброе')) {
+            goodmorningDays.add(day);
+          }
           var breakdown = dayBreakdown.get(day);
           if (!breakdown) {
             breakdown = new Map();
@@ -724,6 +780,13 @@
 
     var nightMessages = 0;
     for (var nightHour = 0; nightHour < 6; nightHour++) nightMessages += ownHours[nightHour];
+    var bothGreetingDays = new Set(Array.from(goodnightDays).filter(function (day) { return goodmorningDays.has(day); }));
+    var goodnightStreak = computeStreak(goodnightDays, maxDay);
+    var goodmorningStreak = computeStreak(goodmorningDays, maxDay);
+    var bothGreetingStreak = computeStreak(bothGreetingDays, maxDay);
+    var goodnightBest = goodnightStreak ? goodnightStreak.len : 0;
+    var goodmorningBest = goodmorningStreak ? goodmorningStreak.len : 0;
+    var bothGreetingBest = bothGreetingStreak ? bothGreetingStreak.len : 0;
     var ownEmojiTotal = sumEmojiCounts(ownEmojis);
     var topChatEntry = byMy.length ? byMy[0] : null;
     var topStreakLength = streaks.length ? streaks[0].len : 0;
@@ -751,6 +814,9 @@
       makeAchievement('stickers', 'Коллекционер', '500 стикеров в комментариях', stickerCount, 500),
       makeAchievement('peak', 'Суперпик', '1 000 сообщений за один день', maxCalendarCount, 1000),
       makeAchievement('night', 'Полуночник', '3 000 сообщений с 00:00 до 06:00', nightMessages, 3000),
+      makeAchievement('goodnight', 'Спокойной ночи', '30 дней подряд желать спокойной ночи', goodnightBest, 30),
+      makeAchievement('goodmorning', 'Доброе утро', '30 дней подряд писать «доброе утро»', goodmorningBest, 30),
+      makeAchievement('bothGreetings', 'Утро и ночь вместе', '30 дней подряд — и «доброе утро», и «спокойной ночи»', bothGreetingBest, 30),
       makeAchievement('legend', 'Легенда года', '100 000 твоих сообщений', totalOwn, 100000)
     ];
 
@@ -793,6 +859,11 @@
       records: records,
       recordMessages: recordMessages,
       achievements: achievements,
+      greetings: {
+        goodnight: { days: goodnightDays.size, best: goodnightBest },
+        goodmorning: { days: goodmorningDays.size, best: goodmorningBest },
+        both: { days: bothGreetingDays.size, best: bothGreetingBest }
+      },
       rhythm: {
         days: calendarDays,
         maxDay: maxCalendarDate ? { date: maxCalendarDate, count: maxCalendarCount } : null,
