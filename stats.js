@@ -220,6 +220,69 @@
     return total;
   }
 
+  var WORD_SUFFIXES = (
+    'еньками оньками ишками ышками юшками ушками ' +
+    'енька онька ишка ышка юшка ушка еньке оньке ишке ышке юшке ушке ' +
+    'еньку оньку ишку ышку юшку ушку еньки оньки ишки ышки юшки ушки ' +
+    'еньа оньа очка ечка ичка ычка очк ечк ичк ' +
+    'иями ями ами ого его ому ему ыми ими ' +
+    'ешь ишь ете ите ать ять ить еть ыть оть уть ' +
+    'чик щик ник ек ок ик ец ия ие ию ии ией ою ею ' +
+    'ей ой ый ий ая яя ое ее ые ие ую юю ых их ым им ' +
+    'ом ем ам ям ах ях ов ев ень онь еньк оньк юшк ушк ишк ышк ' +
+    'ка ко ку ки ке к ц й ь а я о е ы и у ю'
+  ).split(/\s+/).sort(function (a, b) { return b.length - a.length; });
+
+  function collapseRepeats(value) {
+    return String(value).replace(/(\p{L})\1+/gu, '$1');
+  }
+
+  function wordRoot(word) {
+    var normalized = String(word === null || word === undefined ? '' : word).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+    if (!/^[а-я]+$/u.test(normalized)) return normalized;
+    var root = collapseRepeats(normalized);
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 0; i < WORD_SUFFIXES.length; i++) {
+        var suffix = WORD_SUFFIXES[i];
+        if (root.length - suffix.length < 3) continue;
+        if (root.slice(-suffix.length) !== suffix) continue;
+        root = root.slice(0, -suffix.length);
+        changed = true;
+        break;
+      }
+    }
+    return root;
+  }
+
+  function sortVariants(a, b) {
+    return b.count - a.count || a.word.localeCompare(b.word, 'ru');
+  }
+
+  function groupWordsByRoot(wordMap) {
+    var groups = new Map();
+    wordMap.forEach(function (count, word) {
+      var root = wordRoot(word);
+      var group = groups.get(root);
+      if (!group) {
+        group = { root: root, count: 0, variants: new Map() };
+        groups.set(root, group);
+      }
+      group.count += count;
+      group.variants.set(word, (group.variants.get(word) || 0) + count);
+    });
+    return Array.from(groups.values()).map(function (group) {
+      var variants = Array.from(group.variants.entries()).map(function (pair) {
+        return { word: pair[0], count: pair[1] };
+      }).sort(sortVariants);
+      var top = variants[0] || { word: '—', count: 0 };
+      return { root: group.root, word: top.word, count: group.count, variants: variants };
+    }).sort(function (a, b) {
+      return b.count - a.count || a.word.localeCompare(b.word, 'ru');
+    });
+  }
+
   function addWords(words, target) {
     for (var i = 0; i < words.length; i++) {
       target.set(words[i], (target.get(words[i]) || 0) + 1);
@@ -742,10 +805,13 @@
       };
     });
 
-    var ownWordTopList = topWords(ownWords, 10);
-    var ownWordTop = ownWordTopList[0] || { word: '—', count: 0 };
+    var ownWordGroups = groupWordsByRoot(ownWords);
+    var ownWordTopList = ownWordGroups.slice(0, 10);
+    var ownWordTop = ownWordTopList[0] || { word: '—', count: 0, root: '', variants: [] };
     var favWord = {
       word: ownWordTop.word,
+      root: ownWordTop.root,
+      variants: ownWordTop.variants,
       count: ownWordTop.count,
       total: ownWordTotal,
       share: ownWordTotal ? (ownWordTop.count / ownWordTotal) * 100 : 0,
@@ -754,9 +820,9 @@
 
     var commentDays = new Map();
     var commentWords = new Map();
+    var commentWordComments = new Map();
     var commentEmojis = new Map();
     var stickerCounts = new Map();
-    var commentRecords = [];
     var commentWordTotal = 0;
     var commentsCount = 0;
     var photoCount = 0;
@@ -826,7 +892,14 @@
             commentWords.set(word, (commentWords.get(word) || 0) + 1);
             seenWords.add(word);
           }
-          commentRecords.push({ date: day, text: text, words: seenWords });
+          seenWords.forEach(function (seenWord) {
+            var wordComments = commentWordComments.get(seenWord);
+            if (!wordComments) {
+              wordComments = [];
+              commentWordComments.set(seenWord, wordComments);
+            }
+            wordComments.push({ date: day, text: text });
+          });
         }
       }
     }
@@ -838,19 +911,29 @@
       .filter(function (pair) { return pair[1] === topCommentCount; })
       .map(function (pair) { return pair[0]; });
 
-    var commentWordTopList = topWords(commentWords, 10).map(function (item) {
+    var commentWordTopList = groupWordsByRoot(commentWords).slice(0, 10).map(function (group) {
+      var seenComments = new Set();
       var matching = [];
-      for (var k = 0; k < commentRecords.length; k++) {
-        if (commentRecords[k].words.has(item.word)) {
-          matching.push({ date: commentRecords[k].date, text: commentRecords[k].text });
+      var variants = group.variants.map(function (variant) {
+        var variantComments = (commentWordComments.get(variant.word) || []).slice().sort(function (a, b) {
+          return b.date.localeCompare(a.date);
+        });
+        for (var k = 0; k < variantComments.length; k++) {
+          var key = variantComments[k].date + '|' + variantComments[k].text;
+          if (seenComments.has(key)) continue;
+          seenComments.add(key);
+          matching.push(variantComments[k]);
         }
-      }
+        return { word: variant.word, count: variant.count, comments: variantComments };
+      });
       matching.sort(function (a, b) { return b.date.localeCompare(a.date); });
-      return { word: item.word, count: item.count, comments: matching };
+      return { root: group.root, word: group.word, count: group.count, variants: variants, comments: matching };
     });
-    var commentWordTop = commentWordTopList[0] || { word: '—', count: 0 };
+    var commentWordTop = commentWordTopList[0] || { word: '—', count: 0, root: '', variants: [], comments: [] };
     var favCommentWord = {
       word: commentWordTop.word,
+      root: commentWordTop.root,
+      variants: commentWordTop.variants,
       count: commentWordTop.count,
       total: commentWordTotal,
       share: commentWordTotal ? (commentWordTop.count / commentWordTotal) * 100 : 0,

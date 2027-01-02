@@ -610,7 +610,8 @@
     $('#word-own-meta').textContent = wordStats.total
       ? fmtPct(wordStats.share) + ' от всех слов · ' + fmt(wordStats.total) + ' слов в анализе'
       : 'В сообщениях пока нет слов для анализа';
-    setDetailButton('words', 'топ-10 слов');
+    $('#word-own-root').textContent = wordStats.root ? 'считали по корню ' + wordStats.root : '';
+    setDetailButton('words', 'топ-10 корней');
   }
 
   function renderComments() {
@@ -627,7 +628,8 @@
     $('#word-comment-meta').textContent = wordStats.total
       ? fmtPct(wordStats.share) + ' от всех слов в комментариях · ' + fmt(wordStats.total) + ' слов в анализе'
       : 'В комментариях пока нет слов для анализа';
-    setDetailButton('comment-words', 'топ-10 слов');
+    $('#word-comment-root').textContent = wordStats.root ? 'считали по корню ' + wordStats.root : '';
+    setDetailButton('comment-words', 'топ-10 корней');
 
     $('#comment-photo').textContent = fmt(comments.photo);
     $('#comment-photo-note').textContent = comments.photo === 0
@@ -1242,6 +1244,20 @@
       var top = wordStats.top || [];
       var maxWord = top.length ? Math.max(top[0].count, 1) : 1;
       var wordRows = top.map(function (item, index) {
+        var variants = item.variants || [];
+        var variantsHtml = variants.length
+          ? '<div class="m-word-variants">' + variants.map(function (variant) {
+              return '<span class="m-word-variant">' +
+                '<span class="m-word-variant-name">' + esc(variant.word) + '</span>' +
+                '<span class="m-word-variant-count">' + fmt(variant.count) + '</span>' +
+              '</span>';
+            }).join('') + '</div>'
+          : '';
+        var rowSub = wordStats.total
+          ? fmtPct(item.count / wordStats.total * 100) +
+            (isComments ? ' от всех слов в комментариях' : ' от всех слов') +
+            ' · корень «' + esc(item.root) + '» · ' + variants.length + ' ' + plural(variants.length, 'вариация', 'вариации', 'вариаций')
+          : '';
         var row = mRow({
           rank: index + 1,
           name: item.word,
@@ -1250,35 +1266,35 @@
           value: item.count,
           unit: plural(item.count, 'раз', 'раза', 'раз'),
           max: maxWord,
-          sub: wordStats.total ? fmtPct(item.count / wordStats.total * 100) + (isComments ? ' от всех слов в комментариях' : ' от всех слов') : ''
+          sub: rowSub
         });
-        if (!isComments) return row;
 
-        var comments = item.comments || [];
-        if (!comments.length) return row;
+        var commentsHtml = '';
+        if (isComments) {
+          var comments = item.comments || [];
+          if (comments.length) {
+            var listId = 'word-comments-' + index;
+            var commentItems = comments.map(function (comment) {
+              return '<div class="m-comment">' +
+                '<div class="m-comment-date">' + esc(fmtDate(comment.date, 'long')) + '</div>' +
+                '<div class="m-comment-text">' + esc(comment.text) + '</div>' +
+              '</div>';
+            }).join('');
+            commentsHtml = '<button class="m-word-toggle" type="button" data-word="' + esc(item.root) + '" aria-expanded="false" aria-controls="' + listId + '">' +
+                '<span class="m-word-toggle-label">Показать комментарии с корнем «' + esc(item.root) + '»</span>' +
+                '<span class="m-word-toggle-count">' + fmt(comments.length) + ' ' + plural(comments.length, 'комментарий', 'комментария', 'комментариев') + '</span>' +
+              '</button>' +
+              '<div class="m-comment-list" id="' + listId + '" hidden>' + commentItems + '</div>';
+          }
+        }
 
-        var listId = 'word-comments-' + index;
-        var commentsHtml = comments.map(function (comment) {
-          return '<div class="m-comment">' +
-            '<div class="m-comment-date">' + esc(fmtDate(comment.date, 'long')) + '</div>' +
-            '<div class="m-comment-text">' + esc(comment.text) + '</div>' +
-          '</div>';
-        }).join('');
-
-        return '<div class="m-word-block">' +
-          row +
-          '<button class="m-word-toggle" type="button" data-word="' + esc(item.word) + '" aria-expanded="false" aria-controls="' + listId + '">' +
-            '<span class="m-word-toggle-label">Показать комментарии: «' + esc(item.word) + '»</span>' +
-            '<span class="m-word-toggle-count">' + fmt(comments.length) + ' ' + plural(comments.length, 'комментарий', 'комментария', 'комментариев') + '</span>' +
-          '</button>' +
-          '<div class="m-comment-list" id="' + listId + '" hidden>' + commentsHtml + '</div>' +
-        '</div>';
+        return '<div class="m-word-block">' + row + variantsHtml + commentsHtml + '</div>';
       }).join('');
       return {
         kicker: isComments ? 'Глава 2 · Комментарии' : 'Глава 1 · Слова',
-        title: isComments ? 'Топ-10 слов в комментариях' : 'Топ-10 твоих слов',
+        title: isComments ? 'Топ-10 корней в комментариях' : 'Топ-10 твоих корней',
         subtitle: wordStats.total
-          ? (isComments ? 'Нажми на слово, чтобы открыть все комментарии с ним · ' : '') + 'Служебные слова, ссылки и подписи к медиа не считаем · ' + fmt(wordStats.total) + ' слов в анализе · 2026 год'
+          ? (isComments ? 'Нажми на строку, чтобы открыть все комментарии с этим корнем · ' : '') + 'Рядом с каждым корнем — самый частый вариант и количества всех вариаций · ' + fmt(wordStats.total) + ' слов в анализе · 2026 год'
           : 'Слов для анализа пока нет',
         html: top.length ? wordRows : emptyModal()
       };
@@ -1658,7 +1674,7 @@
           var label = wordToggle.querySelector('.m-word-toggle-label');
           if (label) {
             var word = wordToggle.getAttribute('data-word') || '';
-            label.textContent = (expanded ? 'Показать комментарии' : 'Скрыть комментарии') + (word ? ': «' + word + '»' : '');
+            label.textContent = (expanded ? 'Показать комментарии' : 'Скрыть комментарии') + (word ? ' с корнем «' + word + '»' : '');
           }
         }
         return;
