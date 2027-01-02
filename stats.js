@@ -16,7 +16,6 @@
 
   var EMOJI_RE = /(?:\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic})(?:\uFE0F|\u200D\p{Extended_Pictographic})*[\u{1F3FB}-\u{1F3FF}]?)/gu;
   var TENOR_RE = /https?:\/\/media\.tenor\.com\/[^\s\]\)]+/gi;
-  var MODERN_IMAGE_RE = /https?:\/\/[^\s\]\)'"]+\/decrypt\/image\?[^\s\]\)'"]+/gi;
   var ANY_URL_RE = /https?:\/\/[^\s\]\)'"]+/gi;
 
   function isObject(value) {
@@ -175,13 +174,6 @@
   }
 
   function modernImageKey(url) {
-    var match = url.match(/[?&]url=([^&]+)/);
-    if (match) {
-      var decoded = match[1];
-      try { decoded = decodeURIComponent(decoded); } catch (error) { decoded = match[1]; }
-      var hash = decoded.match(/\/([a-f0-9]{16,})~/i);
-      if (hash) return 'modern:' + hash[1].toLowerCase();
-    }
     var direct = url.match(/\/im-resource-tiktok\/([^\s?]+)/i);
     if (direct) return 'modern:' + direct[1].toLowerCase();
     var pathHash = url.match(/\/([a-f0-9]{16,})(?:~|\.|\/|$)/i);
@@ -209,18 +201,11 @@
         push('tenor:' + tenorMatches[i], tenorMatches[i], 'tenor');
       }
     }
-    var modernMatches = raw.match(MODERN_IMAGE_RE);
-    if (modernMatches) {
-      for (var m = 0; m < modernMatches.length; m++) {
-        var modernUrl = modernMatches[m].replace(/[.,;]+$/, '');
-        push(modernImageKey(modernUrl), modernUrl, 'modern');
-      }
-    }
     var anyUrls = raw.match(ANY_URL_RE);
     if (anyUrls) {
       for (var u = 0; u < anyUrls.length; u++) {
         var anyUrl = anyUrls[u].replace(/[.,;]+$/, '');
-        if (/\/decrypt\/image\?/i.test(anyUrl) || /media\.tenor\.com/i.test(anyUrl)) continue;
+        if (/media\.tenor\.com/i.test(anyUrl)) continue;
         if (isTikTokStickerUrl(anyUrl)) {
           push(modernImageKey(anyUrl), anyUrl, 'modern');
         }
@@ -335,10 +320,10 @@
     var ownWords = new Map();
     var ownEmojis = new Map();
     var ownGifs = new Map();
-    var ownStickers = new Map();
-    var ownStickerTotal = 0;
-    var ownModernMediaTotal = 0;
-    var ownTenorMediaTotal = 0;
+    var chatStickers = new Map();
+    var chatStickerTotal = 0;
+    var chatModernStickerTotal = 0;
+    var chatTenorStickerTotal = 0;
     var ownHours = new Array(24).fill(0);
     var goodnightDays = new Set();
     var goodmorningDays = new Set();
@@ -425,6 +410,26 @@
         chat.days.add(day);
         chat.dayTotal.set(day, (chat.dayTotal.get(day) || 0) + 1);
         if (!group && stored) timed.push({ time: timestamp, own: own });
+
+        var mediaItems = extractMessageMedia(raw);
+        for (var gi = 0; gi < mediaItems.length; gi++) {
+          var mediaItem = mediaItems[gi];
+          chatStickerTotal++;
+          if (mediaItem.kind === 'tenor') {
+            chatTenorStickerTotal++;
+            if (own) ownGifs.set(mediaItem.url, (ownGifs.get(mediaItem.url) || 0) + 1);
+          } else {
+            chatModernStickerTotal++;
+          }
+          var stickerEntry = chatStickers.get(mediaItem.key);
+          if (stickerEntry) {
+            stickerEntry.count++;
+            stickerEntry.url = mediaItem.url;
+          } else {
+            chatStickers.set(mediaItem.key, { url: mediaItem.url, count: 1 });
+          }
+        }
+
         if (own) {
           chat.my++;
           chat.ownDay.set(day, (chat.ownDay.get(day) || 0) + 1);
@@ -450,24 +455,6 @@
           breakdown.set(id, (breakdown.get(id) || 0) + 1);
 
           addEmojis(raw, ownEmojis);
-          var mediaItems = extractMessageMedia(raw);
-          for (var gi = 0; gi < mediaItems.length; gi++) {
-            var mediaItem = mediaItems[gi];
-            ownStickerTotal++;
-            if (mediaItem.kind === 'tenor') {
-              ownTenorMediaTotal++;
-              ownGifs.set(mediaItem.url, (ownGifs.get(mediaItem.url) || 0) + 1);
-            } else {
-              ownModernMediaTotal++;
-            }
-            var stickerEntry = ownStickers.get(mediaItem.key);
-            if (stickerEntry) {
-              stickerEntry.count++;
-              stickerEntry.url = mediaItem.url;
-            } else {
-              ownStickers.set(mediaItem.key, { url: mediaItem.url, count: 1 });
-            }
-          }
           var trimmed = raw.trim();
           if (trimmed && !trimmed.startsWith('http') && !trimmed.startsWith('{') && !trimmed.startsWith('<')) {
             var words = extractWords(raw);
@@ -1013,12 +1000,12 @@
         top: topPairs(ownGifs, 5)
       },
       chatStickers: {
-        total: ownStickerTotal,
-        unique: ownStickers.size,
-        top: topMedia(ownStickers, 5),
+        total: chatStickerTotal,
+        unique: chatStickers.size,
+        top: topMedia(chatStickers, 20),
         formats: {
-          tenor: ownTenorMediaTotal,
-          modern: ownModernMediaTotal
+          tenor: chatTenorStickerTotal,
+          modern: chatModernStickerTotal
         }
       },
       commentDetails: commentDetails,
